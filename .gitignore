@@ -8,3 +8,4 @@ netlify.toml
 _headers
 .env*
 node_modules/
+XEM-THU/

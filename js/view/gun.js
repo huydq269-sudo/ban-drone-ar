@@ -4,9 +4,9 @@ import { buildHands } from './hands.js';
 
 // Tu the sung can theo goc nhin cua ban mau; root duoc co gian (k, k, 1) de len hinh giong het o goc nhin that cua game
 const DOC = { fov: 52, aspect: 390 / 844, pos: [0.205, -0.300, -1.20], rot: [0.20, 0.27, -0.05], nap: [0.20, -0.05, -1.78], napRot: [0.20, 0.80, 0.10], ngam: [-0.060, 0.040],
-  trai: [-0.10, -0.86, -0.95], phai: [0.36, -0.80, -0.55], traiNap: [-0.34, -1.05, -1.10], phaiNap: [0.52, -1.05, -1.05] };
+  trai: [-0.24, -0.84, -0.92], phai: [0.42, -0.80, -0.55], traiNap: [-0.38, -1.04, -1.06], phaiNap: [0.54, -1.04, -1.02] };
 const NGANG = { fov: 44, aspect: 844 / 390, pos: [0.36, -0.25, -1.08], rot: [0.15, 0.40, -0.04], nap: [0.20, 0.02, -1.30], napRot: [0.16, 0.95, 0.08], ngam: [-0.100, 0.036],
-  trai: [0.02, -0.76, -0.72], phai: [0.62, -0.70, -0.45], traiNap: [-0.30, -0.80, -0.75], phaiNap: [0.55, -0.80, -0.70] };
+  trai: [-0.14, -0.78, -0.76], phai: [0.64, -0.72, -0.45], traiNap: [-0.34, -0.82, -0.76], phaiNap: [0.58, -0.80, -0.68] };
 const rad = THREE.MathUtils.degToRad, mix = THREE.MathUtils.lerp, kep = THREE.MathUtils.clamp;
 const _q = new THREE.Quaternion();
 

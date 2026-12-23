@@ -1,61 +1,1399 @@
 /**
- * Am thanh tong hop bang WebAudio, khong co file nao.
+ * Tong hop am thanh sung that ("doang doang"), co khi thay bang dan va hieu ung tran dau
+ * bang WebAudio + DSP thuan (khong file ngoai, khong cham window o cap module).
  * createAudio() -> { unlock(), handleEvent(ev, pan), setMuted(bool), muted }
  */
+
+const TWO_PI = Math.PI * 2;
+const SHOT_VARIANTS = 5;
+const SYNTH_SR = 44100;
+const GUN_LEVEL = 0.95;
+const CUE_NAMES = ['empty', 'thao', 'rutra', 'cam', 'sac', 'len'];
+const COMBO_NOTES = [440, 493.88, 587.33, 659.25, 739.99, 880, 987.77, 1174.66, 1318.51];
+
+// ============================================================================
+// 1. TIEN ICH DSP THUAN (on dinh tuyet doi, khong NaN, khong chia 0)
+// ============================================================================
+
+function clamp(x, lo, hi) {
+  return x < lo ? lo : x > hi ? hi : x;
+}
+
+function dbToLin(db) {
+  return Math.pow(10, db / 20);
+}
+
+function sanitizeSr(sr) {
+  return Number.isFinite(sr) && sr >= 8000 && sr <= 192000 ? Math.round(sr) : 44100;
+}
+
+function makeSeed(a, b, c) {
+  let h = 2166136261 >>> 0;
+  h = Math.imul(h ^ (a >>> 0), 16777619) >>> 0;
+  h = Math.imul(h ^ (b >>> 0), 16777619) >>> 0;
+  h = Math.imul(h ^ (c >>> 0), 16777619) >>> 0;
+  return h || 1;
+}
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Nhieu gan Gaussian chuan hoa dung RMS = 1.0, nam gon trong [-3, +3]
+function randGauss(rng) {
+  return (rng() + rng() + rng() - 1.5) * 2.0;
+}
+
+function createBiquad(type, sr, freq, q = 0.7071, gainDb = 0) {
+  const flt = { type, sr, b0: 1, b1: 0, b2: 0, a1: 0, a2: 0, z1: 0, z2: 0 };
+  setBiquad(flt, freq, q, gainDb);
+  return flt;
+}
+
+function setBiquad(flt, freq, q = 0.7071, gainDb = 0) {
+  const sr = flt.sr;
+  const f = clamp(freq, 15, sr * 0.44);
+  const Q = clamp(q, 0.2, 24);
+  const w0 = (TWO_PI * f) / sr;
+  const cosW0 = Math.cos(w0);
+  const sinW0 = Math.sin(w0);
+  const alpha = sinW0 / (2 * Q);
+
+  let b0 = 1, b1 = 0, b2 = 0;
+  let a0 = 1, a1 = 0, a2 = 0;
+
+  if (flt.type === 'lowpass') {
+    const omc = 1 - cosW0;
+    b0 = omc * 0.5;
+    b1 = omc;
+    b2 = omc * 0.5;
+    a0 = 1 + alpha;
+    a1 = -2 * cosW0;
+    a2 = 1 - alpha;
+  } else if (flt.type === 'highpass') {
+    const opc = 1 + cosW0;
+    b0 = opc * 0.5;
+    b1 = -opc;
+    b2 = opc * 0.5;
+    a0 = 1 + alpha;
+    a1 = -2 * cosW0;
+    a2 = 1 - alpha;
+  } else if (flt.type === 'bandpass') {
+    b0 = alpha;
+    b1 = 0;
+    b2 = -alpha;
+    a0 = 1 + alpha;
+    a1 = -2 * cosW0;
+    a2 = 1 - alpha;
+  } else if (flt.type === 'peaking') {
+    const A = Math.pow(10, clamp(gainDb, -18, 18) / 40);
+    b0 = 1 + alpha * A;
+    b1 = -2 * cosW0;
+    b2 = 1 - alpha * A;
+    a0 = 1 + alpha / A;
+    a1 = -2 * cosW0;
+    a2 = 1 - alpha / A;
+  }
+
+  const invA0 = 1 / (a0 || 1);
+  flt.b0 = b0 * invA0;
+  flt.b1 = b1 * invA0;
+  flt.b2 = b2 * invA0;
+  flt.a1 = a1 * invA0;
+  flt.a2 = a2 * invA0;
+}
+
+function stepBiquad(flt, x) {
+  const y = flt.b0 * x + flt.z1;
+  flt.z1 = flt.b1 * x - flt.a1 * y + flt.z2;
+  flt.z2 = flt.b2 * x - flt.a2 * y;
+  return y;
+}
+
+function createOnePoleLP(sr, freq) {
+  const f = clamp(freq, 5, sr * 0.45);
+  return { a: 1 - Math.exp((-TWO_PI * f) / sr), y: 0 };
+}
+
+function stepOnePoleLP(flt, x) {
+  flt.y += flt.a * (x - flt.y);
+  return flt.y;
+}
+
+function softClip(x, drive = 1, bias = 0) {
+  if (bias === 0) return Math.tanh(drive * x);
+  return Math.tanh(drive * x + bias) - Math.tanh(bias);
+}
+
+function applyDcBlockerInPlace(buf, sr, fc = 24) {
+  const R = Math.exp((-TWO_PI * clamp(fc, 5, 80)) / sr);
+  let xPrev = 0;
+  let yPrev = 0;
+  for (let i = 0, n = buf.length; i < n; i++) {
+    const x = buf[i];
+    const y = x - xPrev + R * yPrev;
+    xPrev = x;
+    yPrev = y;
+    buf[i] = y;
+  }
+}
+
+// Cong huong kim loai tat nhanh: KHOA CUNG hang so tat <= 8.5 ms (khong bao gio ngan nhu chuong)
+function addDampedModal(buf, startIdx, sr, freq, tauMs, amp, phase = 0) {
+  const len = buf.length;
+  const tauSec = clamp(tauMs, 1.0, 8.5) * 0.001;
+  if (startIdx >= len || amp === 0 || freq <= 20 || freq >= sr * 0.45) return;
+
+  const i0 = startIdx < 0 ? 0 : startIdx;
+  const w = (TWO_PI * freq) / sr;
+  const r = Math.exp(-1 / (tauSec * sr));
+  const nMax = Math.ceil(tauSec * sr * 9.5) + 4;
+  const nDur = Math.min(len - i0, nMax);
+  if (nDur <= 0) return;
+
+  const cr = r * Math.cos(w);
+  const srw = r * Math.sin(w);
+  const offset = i0 - startIdx;
+  const a0 = offset > 0 ? amp * Math.pow(r, offset) : amp;
+  const p0 = phase + w * offset;
+  let re = a0 * Math.cos(p0);
+  let im = a0 * Math.sin(p0);
+  const atkSamp = Math.max(1, Math.min(nDur, Math.round(0.00018 * sr)));
+
+  for (let n = 0; n < nDur; n++) {
+    const env = n < atkSamp ? (n + 1) / atkSamp : 1;
+    buf[i0 + n] += im * env;
+    const nextRe = re * cr - im * srw;
+    const nextIm = re * srw + im * cr;
+    re = nextRe;
+    im = nextIm;
+  }
+}
+
+/**
+ * Mot va cham co khi thuc te:
+ * - Chum on tiep xuc 1.2..3.8 ms (bu do rong dai de dat dung muc danh dinh)
+ * - Cong huong kim loai tat <= 8.5 ms va NHO HON chum on it nhat 8 dB
+ * - Tuy chon than tram (150..400 Hz) cho cu dap bang dan / khoa nong
+ */
+function addImpactCluster(L, R, sr, rng, cfg) {
+  const {
+    timeMs,
+    amp,
+    pan = 0,
+    modes = null,
+    modeRatio = 0.24, // <= -12 dB so voi chum on tiep xuc
+    noiseHz = 3600,
+    noiseQ = 1.25,
+    noiseDurMs = 2.4,
+    noiseAmp = 1.0,
+    bodyF0 = 0,
+    bodyF1 = 0,
+    bodyTauMs = 14,
+    bodyAmp = 0,
+    pitchScale = 1,
+  } = cfg;
+
+  const startIdx = Math.round((timeMs * 0.001) * sr);
+  const len = L.length;
+  if (startIdx >= len) return;
+
+  const p = clamp(pan, -0.85, 0.85);
+  const gL = Math.cos((p + 1) * Math.PI * 0.25);
+  const gR = Math.sin((p + 1) * Math.PI * 0.25);
+
+  // 1. Chum on tiep xuc 1..4 ms (chiem uu the it nhat +8 dB so voi cong huong)
+  if (noiseAmp > 0) {
+    const durMsClamped = clamp(noiseDurMs, 1.2, 3.8);
+    const durSamp = Math.max(8, Math.round((durMsClamped * 0.001) * sr));
+    const i0 = Math.max(0, startIdx);
+    const nEnd = Math.min(len, startIdx + durSamp * 4);
+    const bpL = createBiquad('bandpass', sr, noiseHz, noiseQ);
+    const bpR = createBiquad('bandpass', sr, noiseHz * 1.03, noiseQ);
+    const bw = Math.max(180, noiseHz / Math.max(0.4, noiseQ));
+    const bwComp = Math.sqrt((sr * 0.5) / bw);
+    const tauSamp = Math.max(3, durSamp * 0.45);
+    const atkSamp = Math.max(1, Math.round(0.0002 * sr));
+
+    for (let i = i0; i < nEnd; i++) {
+      const k = i - startIdx;
+      const env = (k < atkSamp ? (k + 1) / atkSamp : 1) * Math.exp(-k / tauSamp);
+      const base = randGauss(rng);
+      const xL = (base * 0.78 + randGauss(rng) * 0.22) * env;
+      const xR = (base * 0.78 + randGauss(rng) * 0.22) * env;
+      L[i] += stepBiquad(bpL, xL) * bwComp * amp * noiseAmp * gL;
+      R[i] += stepBiquad(bpR, xR) * bwComp * amp * noiseAmp * gR;
+    }
+  }
+
+  // 2. Cong huong kim loai tat nhanh (tau <= 8.5 ms, nho hon chum on >= 8 dB)
+  if (modes && modes.length > 0 && modeRatio > 0) {
+    let wSum = 0;
+    for (let m = 0; m < modes.length; m++) wSum += modes[m].w || 1;
+    const norm = wSum > 0 ? 1 / Math.sqrt(wSum) : 1;
+    const modalGain = amp * noiseAmp * Math.min(0.28, modeRatio) * norm;
+
+    for (let m = 0; m < modes.length; m++) {
+      const md = modes[m];
+      const f = md.f * pitchScale * (0.985 + rng() * 0.03);
+      const tauMs = Math.min(8.5, md.tauMs * (0.9 + rng() * 0.16));
+      const a = modalGain * (md.w || 1);
+      const phL = rng() * TWO_PI;
+      const phR = phL + (rng() - 0.5) * 0.6;
+      addDampedModal(L, startIdx, sr, f, tauMs, a * gL, phL);
+      addDampedModal(R, startIdx, sr, f, tauMs, a * gR, phR);
+    }
+  }
+
+  // 3. Than va dap tram (dung cho tieng "COP" cam bang dan, khoa nong dap cu)
+  if (bodyAmp > 0 && bodyF0 > 0) {
+    const tauSec = clamp(bodyTauMs, 4, 24) * 0.001;
+    const durSamp = Math.min(len - Math.max(0, startIdx), Math.ceil(tauSec * sr * 6.5));
+    const tauPitch = Math.max(0.003, tauSec * 0.40);
+    const atkSamp = Math.max(1, Math.round(0.00035 * sr));
+    let phase = 0;
+
+    for (let n = 0; n < durSamp; n++) {
+      const idx = startIdx + n;
+      if (idx < 0) continue;
+      const t = n / sr;
+      const f = bodyF1 + (bodyF0 - bodyF1) * Math.exp(-t / tauPitch);
+      phase += (TWO_PI * f) / sr;
+      const atk = n < atkSamp ? (n + 1) / atkSamp : 1;
+      const env = atk * Math.exp(-t / tauSec);
+      const val = softClip(Math.sin(phase) * env, 1.45, 0.14) * amp * bodyAmp;
+      L[idx] += val * gL;
+      R[idx] += val * gR;
+    }
+  }
+}
+
+// Ma sat hat (stick-slip) cho bang dan truot hoc & quy lat truot ray thep
+function addFrictionSlide(L, R, sr, rng, cfg) {
+  const {
+    startMs,
+    durMs,
+    f0,
+    f1,
+    q = 1.5,
+    grainHz = 120,
+    amp = 0.45,
+    pan = 0,
+    crescendo = 0,
+  } = cfg;
+
+  const len = L.length;
+  const i0 = Math.max(0, Math.round((startMs * 0.001) * sr));
+  const durSamp = Math.max(16, Math.round((durMs * 0.001) * sr));
+  const i1 = Math.min(len, i0 + durSamp);
+  if (i0 >= i1) return;
+
+  const p = clamp(pan, -0.85, 0.85);
+  const gL = Math.cos((p + 1) * Math.PI * 0.25);
+  const gR = Math.sin((p + 1) * Math.PI * 0.25);
+
+  const bpL = createBiquad('bandpass', sr, f0, q);
+  const bpR = createBiquad('bandpass', sr, f0 * 1.04, q);
+  const texLp = createOnePoleLP(sr, 260);
+
+  const bw0 = Math.max(200, ((f0 + f1) * 0.5) / Math.max(0.4, q));
+  const bwComp = Math.sqrt((sr * 0.5) / bw0);
+
+  let grainEnv = 0;
+  const grainDecay = Math.exp(-1 / (0.0028 * sr));
+  const grainProb = clamp(grainHz / sr, 0.0002, 0.05);
+  const atkSamp = Math.max(8, Math.round(durSamp * 0.14));
+  const relSamp = Math.max(8, Math.round(durSamp * 0.16));
+
+  for (let i = i0; i < i1; i++) {
+    const n = i - i0;
+    const prog = n / durSamp;
+    if ((n & 15) === 0) {
+      const fc = f0 + (f1 - f0) * prog;
+      setBiquad(bpL, fc, q);
+      setBiquad(bpR, fc * 1.04, q);
+    }
+    if (rng() < grainProb) {
+      grainEnv = Math.min(1.5, grainEnv + 0.5 + rng() * 0.7);
+    }
+    grainEnv *= grainDecay;
+
+    const tex = 0.36 + 0.64 * stepOnePoleLP(texLp, grainEnv);
+    let env = 1;
+    if (n < atkSamp) env *= n / atkSamp;
+    if (n > durSamp - relSamp) env *= (durSamp - n) / relSamp;
+    if (crescendo !== 0) env *= clamp(1 + crescendo * (prog - 0.5), 0.3, 1.8);
+
+    const base = randGauss(rng);
+    const xL = (base * 0.8 + randGauss(rng) * 0.2) * env * tex;
+    const xR = (base * 0.8 + randGauss(rng) * 0.2) * env * tex;
+    L[i] += stepBiquad(bpL, xL) * bwComp * amp * gL;
+    R[i] += stepBiquad(bpR, xR) * bwComp * amp * gR;
+  }
+}
+
+function addCloseFoleyRoom(L, R, sr, wet = 0.12) {
+  const len = L.length;
+  const srcL = new Float32Array(L);
+  const srcR = new Float32Array(R);
+  const lpL = createOnePoleLP(sr, 2800);
+  const lpR = createOnePoleLP(sr, 2600);
+  for (let i = 0; i < len; i++) {
+    srcL[i] = stepOnePoleLP(lpL, srcL[i]);
+    srcR[i] = stepOnePoleLP(lpR, srcR[i]);
+  }
+  const tapsL = [[5.2, 0.40], [10.4, -0.26], [16.5, 0.16]];
+  const tapsR = [[6.1, -0.38], [11.9, 0.25], [18.3, -0.15]];
+  for (let k = 0; k < tapsL.length; k++) {
+    const dL = Math.round((tapsL[k][0] * 0.001) * sr);
+    const gL = tapsL[k][1] * wet;
+    for (let i = dL; i < len; i++) L[i] += srcR[i - dL] * gL;
+    const dR = Math.round((tapsR[k][0] * 0.001) * sr);
+    const gR = tapsR[k][1] * wet;
+    for (let i = dR; i < len; i++) R[i] += srcL[i - dR] * gR;
+  }
+}
+
+function finalizeStereo(L, R, sr, targetPeak, fadeOutMs) {
+  const len = L.length;
+  if (len === 0) return { L, R };
+
+  applyDcBlockerInPlace(L, sr, 24);
+  applyDcBlockerInPlace(R, sr, 24);
+
+  const fadeSamp = Math.min(Math.floor(len * 0.3), Math.max(8, Math.round((fadeOutMs * 0.001) * sr)));
+  const fadeStart = len - fadeSamp;
+  for (let i = 0; i < fadeSamp; i++) {
+    const g = 0.5 * (1 + Math.cos((Math.PI * (i + 1)) / fadeSamp));
+    L[fadeStart + i] *= g;
+    R[fadeStart + i] *= g;
+  }
+  L[len - 1] = 0;
+  R[len - 1] = 0;
+
+  let peak = 0;
+  for (let i = 0; i < len; i++) {
+    const vl = Number.isFinite(L[i]) ? L[i] : 0;
+    const vr = Number.isFinite(R[i]) ? R[i] : 0;
+    L[i] = vl;
+    R[i] = vr;
+    const a = Math.abs(vl);
+    const b = Math.abs(vr);
+    if (a > peak) peak = a;
+    if (b > peak) peak = b;
+  }
+
+  if (peak > 1e-9) {
+    const sc = targetPeak / peak;
+    for (let i = 0; i < len; i++) {
+      L[i] *= sc;
+      R[i] *= sc;
+    }
+  }
+
+  L[len - 1] = 0;
+  R[len - 1] = 0;
+  return { L, R };
+}
+
+// ============================================================================
+// 2. TONG HOP PHAT SUNG THAT ("DOANG... AM") - 4 LOP, CAN BANG 4 DAI & DUOI VANG
+// ============================================================================
+
+const SHOT_VARIATIONS = [
+  { pitch: 1.000, flt: 1.000, mechShift: -1.2, shellAmp: 0.026, shellStart: 196, tailTau: 0.112 },
+  { pitch: 1.032, flt: 1.040, mechShift: +1.8, shellAmp: 0.014, shellStart: 224, tailTau: 0.109 },
+  { pitch: 0.968, flt: 0.955, mechShift: -2.0, shellAmp: 0.030, shellStart: 185, tailTau: 0.115 },
+  { pitch: 1.018, flt: 0.975, mechShift: +0.9, shellAmp: 0.012, shellStart: 242, tailTau: 0.110 },
+  { pitch: 0.984, flt: 1.030, mechShift: +2.2, shellAmp: 0.024, shellStart: 210, tailTau: 0.113 },
+];
+
+function synthShot(variantIdx, sr) {
+  const sampleRate = sanitizeSr(sr);
+  const vIdx = ((variantIdx % SHOT_VARIATIONS.length) + SHOT_VARIATIONS.length) % SHOT_VARIATIONS.length;
+  const vari = SHOT_VARIATIONS[vIdx];
+
+  const durSec = 0.52;
+  const len = Math.max(512, Math.round(durSec * sampleRate));
+  const L = new Float32Array(len);
+  const R = new Float32Array(len);
+  const dryMono = new Float32Array(len);
+
+  const rngCrack = mulberry32(makeSeed(11, vIdx, 101));
+  const rngBody = mulberry32(makeSeed(22, vIdx, 202));
+  const rngMech = mulberry32(makeSeed(33, vIdx, 303));
+  const rngTail = mulberry32(makeSeed(44, vIdx, 404));
+
+  const srNorm = Math.sqrt(sampleRate / 44100);
+  const nyq = sampleRate * 0.5;
+
+  // --- LOP 1: NO DANH DAU NONG (0..15 ms, len dinh trong 0..2 ms, cuc gat) ---
+  const crackLen = Math.min(len, Math.round(0.042 * sampleRate));
+  const crackAtk = Math.max(1, Math.round(0.00035 * sampleRate));
+  const crackHiHp = createBiquad('highpass', sampleRate, 3800 * vari.flt, 0.7071);
+  const crackHiLp = createBiquad('lowpass', sampleRate, Math.min(14500, sampleRate * 0.42), 0.7071);
+  const crackMidHp = createBiquad('highpass', sampleRate, 1150 * vari.flt, 0.7071);
+  const crackMidLp = createBiquad('lowpass', sampleRate, 3850 * vari.flt, 0.7071);
+  const popHp = createBiquad('highpass', sampleRate, 280, 0.7071);
+  const reflDelay = Math.round(0.00125 * sampleRate);
+
+  for (let i = 0; i < crackLen; i++) {
+    const t = i / sampleRate;
+    const atk = i < crackAtk ? (i + 1) / crackAtk : 1;
+    const env = atk * Math.exp(-t / 0.0058);
+    const popEnv = atk * Math.exp(-t / 0.0014);
+
+    const n0 = randGauss(rngCrack) * srNorm;
+    const nSpiky = n0 * (0.74 + 0.26 * Math.min(2.6, n0 * n0));
+
+    const hi = stepBiquad(crackHiLp, stepBiquad(crackHiHp, nSpiky)) * 1.44 * env;
+    const mid = stepBiquad(crackMidLp, stepBiquad(crackMidHp, nSpiky)) * 2.68 * env;
+    const pop = stepBiquad(popHp, nSpiky) * 0.42 * popEnv;
+    const side = randGauss(rngCrack) * 0.14 * env;
+
+    const vL = hi + mid + pop + side;
+    const vR = hi + mid + pop - side;
+    L[i] += vL;
+    R[i] += vR;
+    dryMono[i] += (vL + vR) * 0.5;
+
+    const j = i + reflDelay;
+    if (j < len) {
+      L[j] += (hi + mid) * 0.10;
+      R[j] += (hi + mid) * 0.14;
+    }
+  }
+
+  // --- LOP 2: NO REN (0..140 ms): tram tut 190->35 Hz + nhieu 200..900 Hz + 1k..3.6k Hz qua tanh ---
+  const roarLen = Math.min(len, Math.round(0.185 * sampleRate));
+  const roarFadeStart = Math.floor(roarLen * 0.76);
+  const roarFadeLen = Math.max(1, roarLen - roarFadeStart);
+
+  // 2A. Than tram (< 250 Hz + hoa am 250..700 Hz qua tanh lech doi xung)
+  const lowAtk = Math.max(1, Math.round(0.00055 * sampleRate));
+  const lowRumbleHp = createBiquad('highpass', sampleRate, 56, 0.7071);
+  const lowRumbleLp = createBiquad('lowpass', sampleRate, 235 * vari.pitch, 0.75);
+  const lowOutHp = createBiquad('highpass', sampleRate, 46, 0.7071);
+
+  // 2B. Ren trung-tram (200..920 Hz, qua bao hoa tanh cho gan)
+  const midLowHp = createBiquad('highpass', sampleRate, 245 * vari.flt, 0.7071);
+  const midLowLp = createBiquad('lowpass', sampleRate, 920 * vari.flt, 0.75);
+
+  // 2C. Gan trung-cao (1050..3600 Hz)
+  const barkHp = createBiquad('highpass', sampleRate, 1050 * vari.flt, 0.7071);
+  const barkLp = createBiquad('lowpass', sampleRate, 3600 * vari.flt, 0.75);
+
+  const fStart = 190 * vari.pitch;
+  const fEnd = 35 * vari.pitch;
+  let phaseLow = 0;
+
+  for (let i = 0; i < roarLen; i++) {
+    const t = i / sampleRate;
+    const fade = i >= roarFadeStart ? 0.5 * (1 + Math.cos(Math.PI * ((i - roarFadeStart) / roarFadeLen))) : 1;
+
+    // 2A: song tram tut nhanh 190 -> 35 Hz + on tram 56..235 Hz
+    const f = fEnd + (fStart - fEnd) * Math.exp(-t / 0.011);
+    phaseLow += (TWO_PI * f) / sampleRate;
+    const atkLow = i < lowAtk ? (i + 1) / lowAtk : 1;
+    const envLow = atkLow * Math.exp(-t / 0.025) * fade;
+
+    const nLow = stepBiquad(lowRumbleLp, stepBiquad(lowRumbleHp, randGauss(rngBody) * srNorm)) * 3.8;
+    const rawLow = (Math.sin(phaseLow) * 0.62 + nLow) * envLow;
+    const satLow = stepBiquad(lowOutHp, softClip(rawLow, 1.95, 0.16)) * 1.26;
+
+    // 2B: nhieu loc 245..920 Hz qua bao hoa tanh
+    const envRoar = atkLow * (0.72 * Math.exp(-t / 0.021) + 0.28 * Math.exp(-t / 0.068)) * fade;
+    const nMid = randGauss(rngBody) * srNorm;
+    const midBand = stepBiquad(midLowLp, stepBiquad(midLowHp, nMid)) * 4.35;
+    const satRoar = softClip(midBand * envRoar, 1.85, 0.10) * 0.88;
+
+    // 2C: gan 1k..3.6k Hz
+    const envBark = atkLow * (0.76 * Math.exp(-t / 0.016) + 0.24 * Math.exp(-t / 0.055)) * fade;
+    const nHi = randGauss(rngBody) * srNorm;
+    const barkBand = stepBiquad(barkLp, stepBiquad(barkHp, nHi)) * 2.22;
+    const satBark = softClip(barkBand * envBark, 1.30, 0.05) * 0.72;
+
+    const side = randGauss(rngBody) * 0.08 * envRoar;
+    const sum = satLow + satRoar + satBark;
+    L[i] += sum + side;
+    R[i] += sum - side;
+    dryMono[i] += sum;
+  }
+
+  // --- LOP 3: CO KHI (khoa nong giat 2..4.5 kHz cuc ngan -19..-21 dB + vo dan roi tre 180..250 ms) ---
+  const boltBackMs = 21.5 + vari.mechShift;
+  const boltFwdMs = 57.5 + vari.mechShift * 0.7;
+
+  addImpactCluster(L, R, sampleRate, rngMech, {
+    timeMs: boltBackMs,
+    amp: 0.125, // ~ -19 dB so voi dinh
+    pan: 0.15,
+    modes: [
+      { f: 2480, tauMs: 5.2, w: 0.9 },
+      { f: 3420, tauMs: 4.4, w: 1.0 },
+      { f: 4290, tauMs: 3.4, w: 0.7 },
+    ],
+    modeRatio: 0.20,
+    noiseHz: 3300,
+    noiseQ: 1.4,
+    noiseDurMs: 2.0,
+    noiseAmp: 1.0,
+    pitchScale: vari.flt,
+  });
+
+  addImpactCluster(L, R, sampleRate, rngMech, {
+    timeMs: boltFwdMs,
+    amp: 0.105, // ~ -21 dB so voi dinh
+    pan: 0.12,
+    modes: [
+      { f: 2680, tauMs: 5.5, w: 0.9 },
+      { f: 3690, tauMs: 4.2, w: 1.0 },
+      { f: 4460, tauMs: 3.2, w: 0.65 },
+    ],
+    modeRatio: 0.20,
+    noiseHz: 3600,
+    noiseQ: 1.5,
+    noiseDurMs: 2.2,
+    noiseAmp: 1.0,
+    pitchScale: vari.flt,
+  });
+
+  // Vo dan roi leng keng rat nhe (-29..-34 dB, 2..3 lan nay, ngau nhien)
+  let shellT = vari.shellStart;
+  const bounces = vIdx % 2 === 0 ? 3 : 2;
+  for (let b = 0; b < bounces; b++) {
+    const bAmp = vari.shellAmp * Math.pow(0.68, b);
+    addImpactCluster(L, R, sampleRate, rngMech, {
+      timeMs: shellT,
+      amp: bAmp,
+      pan: 0.35 + rngMech() * 0.25,
+      modes: [
+        { f: 6150 + b * 240, tauMs: 6.2, w: 0.9 },
+        { f: 8320 - b * 180, tauMs: 4.8, w: 1.0 },
+        { f: 10400 + b * 160, tauMs: 3.6, w: 0.6 },
+      ],
+      modeRatio: 0.26,
+      noiseHz: 7600,
+      noiseQ: 1.6,
+      noiseDurMs: 1.4,
+      noiseAmp: 1.0,
+      pitchScale: 0.96 + rngMech() * 0.08,
+    });
+    shellT += 48 + rngMech() * 28;
+  }
+
+  // --- LOP 4: DUOI VANG HAI TAI KHAC NHAU (phan xa som + duoi vang toi dan 120..450 ms) ---
+  // Phan xa som tu khong gian ngoai troi / phong rong (hai tai lech thoi gian)
+  const erLp = createOnePoleLP(sampleRate, 2200);
+  const erSrc = new Float32Array(len);
+  for (let i = 0; i < len; i++) erSrc[i] = stepOnePoleLP(erLp, dryMono[i]);
+
+  const tapsL = [[9.4, 0.085], [16.8, -0.062], [25.6, 0.044], [36.2, -0.030]];
+  const tapsR = [[11.2, -0.082], [19.1, 0.058], [28.9, -0.042], [39.8, 0.028]];
+  for (let k = 0; k < tapsL.length; k++) {
+    const dL = Math.round((tapsL[k][0] * 0.001) * sampleRate);
+    const gL = tapsL[k][1];
+    for (let i = dL; i < len; i++) L[i] += erSrc[i - dL] * gL;
+    const dR = Math.round((tapsR[k][0] * 0.001) * sampleRate);
+    const gR = tapsR[k][1];
+    for (let i = dR; i < len; i++) R[i] += erSrc[i - dR] * gR;
+  }
+
+  // Duoi vang khuoc tan hai tai toi dan: 20ms -6dB, 50ms -12dB, 100ms -17dB, 140ms -21dB, 250ms -30dB, 400ms -40dB
+  const tailHpL = createBiquad('highpass', sampleRate, 118, 0.7071);
+  const tailHpR = createBiquad('highpass', sampleRate, 124, 0.7071);
+  const tailLpL = createBiquad('lowpass', sampleRate, 2800, 0.7071);
+  const tailLpR = createBiquad('lowpass', sampleRate, 2650, 0.7071);
+
+  const tailTau = vari.tailTau;
+  let bwCompL = 1;
+  let bwCompR = 1;
+
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    if ((i & 7) === 0) {
+      const fcL = 385 + 2450 * Math.exp(-t / 0.095);
+      const fcR = 365 + 2350 * Math.exp(-t / 0.098);
+      setBiquad(tailLpL, fcL, 0.7071);
+      setBiquad(tailLpR, fcR, 0.7071);
+      bwCompL = Math.sqrt(nyq / Math.max(240, fcL - 118));
+      bwCompR = Math.sqrt(nyq / Math.max(240, fcR - 124));
+    }
+
+    const rise = 1 - Math.exp(-t / 0.008);
+    const envTail = rise * 0.42 * Math.exp(-t / tailTau);
+
+    const nM = randGauss(rngTail);
+    const nL = nM * 0.30 + randGauss(rngTail) * 0.954;
+    const nR = nM * 0.30 + randGauss(rngTail) * 0.954;
+
+    const yL = stepBiquad(tailLpL, stepBiquad(tailHpL, nL)) * bwCompL * envTail;
+    const yR = stepBiquad(tailLpR, stepBiquad(tailHpR, nR)) * bwCompR * envTail;
+    L[i] += yL;
+    R[i] += yR;
+  }
+
+  return finalizeStereo(L, R, sampleRate, 0.95, 45);
+}
+
+// ============================================================================
+// 3. TONG HOP 6 NHIP CO KHI THAY BANG DAN & HET DAN (KHONG NGAN CHUONG)
+// ============================================================================
+
+function synthCue(ten, sr) {
+  const sampleRate = sanitizeSr(sr);
+  const key = CUE_NAMES.includes(ten) ? ten : 'empty';
+  const keyIdx = CUE_NAMES.indexOf(key) + 1;
+  const rng = mulberry32(makeSeed(900, keyIdx, 777));
+
+  if (key === 'empty') {
+    // Kim hoa dap buong rong: "tach" kho, gon (60 ms)
+    const len = Math.max(64, Math.round(0.060 * sampleRate));
+    const L = new Float32Array(len);
+    const R = new Float32Array(len);
+
+    // Lay co nha
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 0.3,
+      amp: 0.30,
+      pan: 0.05,
+      modes: [{ f: 3450, tauMs: 3.5, w: 0.8 }, { f: 5100, tauMs: 2.8, w: 0.6 }],
+      modeRatio: 0.22,
+      noiseHz: 4400,
+      noiseQ: 1.6,
+      noiseDurMs: 1.4,
+      noiseAmp: 1.0,
+    });
+    // Kim hoa dap chinh
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 3.6,
+      amp: 1.0,
+      pan: 0.08,
+      modes: [
+        { f: 1850, tauMs: 6.5, w: 0.7 },
+        { f: 2780, tauMs: 5.5, w: 1.0 },
+        { f: 3920, tauMs: 4.5, w: 0.8 },
+        { f: 5280, tauMs: 3.2, w: 0.5 },
+      ],
+      modeRatio: 0.24,
+      noiseHz: 3700,
+      noiseQ: 1.25,
+      noiseDurMs: 2.3,
+      noiseAmp: 1.0,
+      bodyF0: 320,
+      bodyF1: 180,
+      bodyTauMs: 6.0,
+      bodyAmp: 0.28,
+    });
+    // Nay nhe
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 7.4,
+      amp: 0.32,
+      pan: 0.12,
+      modes: [{ f: 3150, tauMs: 4.5, w: 0.9 }, { f: 4650, tauMs: 3.4, w: 0.6 }],
+      modeRatio: 0.22,
+      noiseHz: 4600,
+      noiseQ: 1.7,
+      noiseDurMs: 1.5,
+      noiseAmp: 1.0,
+    });
+
+    addCloseFoleyRoom(L, R, sampleRate, 0.09);
+    return finalizeStereo(L, R, sampleRate, 0.54, 10);
+  }
+
+  if (key === 'thao') {
+    // Bam lay nha bang dan: "cach" kep gon (90 ms)
+    const len = Math.max(64, Math.round(0.090 * sampleRate));
+    const L = new Float32Array(len);
+    const R = new Float32Array(len);
+
+    addFrictionSlide(L, R, sampleRate, rng, {
+      startMs: 0, durMs: 12, f0: 2100, f1: 3000, q: 1.6, grainHz: 140, amp: 0.14, pan: -0.06,
+    });
+    // Click 1: an nut lay
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 3.2,
+      amp: 0.72,
+      pan: -0.06,
+      modes: [
+        { f: 2240, tauMs: 6.2, w: 0.85 },
+        { f: 3320, tauMs: 5.0, w: 1.0 },
+        { f: 4580, tauMs: 3.8, w: 0.65 },
+      ],
+      modeRatio: 0.24,
+      noiseHz: 3400,
+      noiseQ: 1.35,
+      noiseDurMs: 2.2,
+      noiseAmp: 1.0,
+      bodyF0: 300,
+      bodyF1: 175,
+      bodyTauMs: 6.0,
+      bodyAmp: 0.22,
+    });
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 6.4,
+      amp: 0.28,
+      pan: -0.03,
+      modes: [{ f: 3100, tauMs: 4.5, w: 0.9 }],
+      modeRatio: 0.22,
+      noiseHz: 4200,
+      noiseQ: 1.7,
+      noiseDurMs: 1.4,
+      noiseAmp: 1.0,
+    });
+    // Click 2: lay nha khe + bang dan tut nhe
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 30.0,
+      amp: 1.0,
+      pan: 0.08,
+      modes: [
+        { f: 1960, tauMs: 7.0, w: 0.8 },
+        { f: 2940, tauMs: 5.8, w: 1.0 },
+        { f: 4120, tauMs: 4.5, w: 0.75 },
+      ],
+      modeRatio: 0.24,
+      noiseHz: 3650,
+      noiseQ: 1.25,
+      noiseDurMs: 2.6,
+      noiseAmp: 1.0,
+      bodyF0: 340,
+      bodyF1: 195,
+      bodyTauMs: 8.5,
+      bodyAmp: 0.34,
+    });
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 34.8,
+      amp: 0.42,
+      pan: 0.03,
+      modes: [{ f: 520, tauMs: 7.5, w: 0.85 }, { f: 1120, tauMs: 5.5, w: 0.6 }],
+      modeRatio: 0.24,
+      noiseHz: 1850,
+      noiseQ: 1.1,
+      noiseDurMs: 3.4,
+      noiseAmp: 1.0,
+    });
+
+    addCloseFoleyRoom(L, R, sampleRate, 0.11);
+    return finalizeStereo(L, R, sampleRate, 0.56, 12);
+  }
+
+  if (key === 'rutra') {
+    // Bang dan truot ra: ma sat rao rao 115 ms -> cu khuc thoat khoi hoc (225 ms)
+    const len = Math.max(64, Math.round(0.225 * sampleRate));
+    const L = new Float32Array(len);
+    const R = new Float32Array(len);
+
+    addFrictionSlide(L, R, sampleRate, rng, {
+      startMs: 0, durMs: 118, f0: 960, f1: 1950, q: 1.3, grainHz: 118, amp: 0.46, pan: -0.06, crescendo: 0.45,
+    });
+    addFrictionSlide(L, R, sampleRate, rng, {
+      startMs: 6, durMs: 110, f0: 2600, f1: 4200, q: 1.7, grainHz: 155, amp: 0.24, pan: 0.05, crescendo: 0.50,
+    });
+    // Gan ma sat quet mep hoc
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 44, amp: 0.24, pan: -0.04,
+      modes: [{ f: 480, tauMs: 6.5, w: 0.9 }, { f: 1450, tauMs: 4.8, w: 0.5 }],
+      modeRatio: 0.22, noiseHz: 1750, noiseQ: 1.3, noiseDurMs: 3.0, noiseAmp: 1.0,
+    });
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 82, amp: 0.28, pan: -0.02,
+      modes: [{ f: 520, tauMs: 6.5, w: 0.9 }, { f: 1850, tauMs: 5.0, w: 0.5 }],
+      modeRatio: 0.22, noiseHz: 1950, noiseQ: 1.4, noiseDurMs: 2.8, noiseAmp: 1.0,
+    });
+    // Cu khuc roi khoi hoc
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 118.0,
+      amp: 0.98,
+      pan: -0.08,
+      modes: [
+        { f: 340, tauMs: 8.2, w: 0.9 },
+        { f: 680, tauMs: 6.8, w: 0.8 },
+        { f: 1740, tauMs: 5.5, w: 0.55 },
+        { f: 2950, tauMs: 4.5, w: 0.45 },
+      ],
+      modeRatio: 0.24,
+      noiseHz: 1550,
+      noiseQ: 1.0,
+      noiseDurMs: 3.8,
+      noiseAmp: 1.0,
+      bodyF0: 255,
+      bodyF1: 140,
+      bodyTauMs: 16.0,
+      bodyAmp: 0.62,
+    });
+    // Lay bat ve sau khi bang thoat han
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 127.5,
+      amp: 0.52,
+      pan: 0.10,
+      modes: [{ f: 2480, tauMs: 6.0, w: 0.9 }, { f: 3680, tauMs: 4.8, w: 0.8 }],
+      modeRatio: 0.22,
+      noiseHz: 3800,
+      noiseQ: 1.5,
+      noiseDurMs: 2.2,
+      noiseAmp: 1.0,
+    });
+
+    addCloseFoleyRoom(L, R, sampleRate, 0.12);
+    return finalizeStereo(L, R, sampleRate, 0.62, 22);
+  }
+
+  if (key === 'cam') {
+    // Dong bang moi: truot ngan 36 ms -> "COP" chac tay (than 150..400 Hz, to nhat trong cac nhip) -> lay khop sau 14 ms (255 ms)
+    const len = Math.max(64, Math.round(0.255 * sampleRate));
+    const L = new Float32Array(len);
+    const R = new Float32Array(len);
+
+    addFrictionSlide(L, R, sampleRate, rng, {
+      startMs: 0, durMs: 37, f0: 1150, f1: 2650, q: 1.35, grainHz: 135, amp: 0.36, pan: -0.05, crescendo: 0.8,
+    });
+
+    // Cu dap "COP" chac tay
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 36.5,
+      amp: 1.20,
+      pan: 0.0,
+      modes: [
+        { f: 240, tauMs: 8.5, w: 1.0 },
+        { f: 390, tauMs: 7.5, w: 0.9 },
+        { f: 1450, tauMs: 6.0, w: 0.55 },
+        { f: 2650, tauMs: 5.0, w: 0.50 },
+      ],
+      modeRatio: 0.24,
+      noiseHz: 1380,
+      noiseQ: 0.85,
+      noiseDurMs: 3.8,
+      noiseAmp: 1.0,
+      bodyF0: 360,
+      bodyF1: 155,
+      bodyTauMs: 20.0,
+      bodyAmp: 1.10,
+    });
+    // Chan dong thu cap cua than sung
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 40.0,
+      amp: 0.64,
+      pan: -0.04,
+      modes: [{ f: 310, tauMs: 8.0, w: 0.9 }, { f: 2150, tauMs: 5.2, w: 0.55 }],
+      modeRatio: 0.22,
+      noiseHz: 2100,
+      noiseQ: 1.15,
+      noiseDurMs: 3.2,
+      noiseAmp: 1.0,
+      bodyF0: 255,
+      bodyF1: 148,
+      bodyTauMs: 14.0,
+      bodyAmp: 0.50,
+    });
+    // Lay khoa bat khop (51 ms + nay 54.5 ms)
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 51.0,
+      amp: 0.88,
+      pan: 0.11,
+      modes: [
+        { f: 2380, tauMs: 7.2, w: 0.9 },
+        { f: 3420, tauMs: 5.8, w: 1.0 },
+        { f: 4680, tauMs: 4.2, w: 0.7 },
+      ],
+      modeRatio: 0.24,
+      noiseHz: 3950,
+      noiseQ: 1.35,
+      noiseDurMs: 2.5,
+      noiseAmp: 1.0,
+      bodyF0: 370,
+      bodyF1: 215,
+      bodyTauMs: 8.0,
+      bodyAmp: 0.28,
+    });
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 54.6,
+      amp: 0.36,
+      pan: 0.14,
+      modes: [{ f: 2940, tauMs: 5.5, w: 0.85 }, { f: 4280, tauMs: 4.0, w: 0.65 }],
+      modeRatio: 0.22,
+      noiseHz: 4700,
+      noiseQ: 1.6,
+      noiseDurMs: 1.7,
+      noiseAmp: 1.0,
+    });
+
+    addCloseFoleyRoom(L, R, sampleRate, 0.14);
+    for (let i = 0; i < len; i++) {
+      L[i] = softClip(L[i], 1.45, 0.08);
+      R[i] = softClip(R[i], 1.45, 0.08);
+    }
+    return finalizeStereo(L, R, sampleRate, 0.92, 26);
+  }
+
+  if (key === 'sac') {
+    // Keo quy lat "roet" ve sau: ray thep truot + lo xo + cham cu (145 ms)
+    const len = Math.max(64, Math.round(0.145 * sampleRate));
+    const L = new Float32Array(len);
+    const R = new Float32Array(len);
+
+    // Chot can bat mo
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 1.0,
+      amp: 0.38,
+      pan: 0.08,
+      modes: [{ f: 2820, tauMs: 5.0, w: 0.85 }, { f: 4250, tauMs: 3.8, w: 0.7 }],
+      modeRatio: 0.22,
+      noiseHz: 4100,
+      noiseQ: 1.6,
+      noiseDurMs: 1.8,
+      noiseAmp: 1.0,
+    });
+    // Ray kim loai truot ("roet")
+    addFrictionSlide(L, R, sampleRate, rng, {
+      startMs: 3.5, durMs: 92, f0: 2050, f1: 5000, q: 1.5, grainHz: 175, amp: 0.48, pan: 0.10, crescendo: 0.55,
+    });
+    // Nhung khac lo xo rat nho doc hanh trinh
+    for (let tMs = 15; tMs < 90; tMs += 7.5 + rng() * 4.5) {
+      addImpactCluster(L, R, sampleRate, rng, {
+        timeMs: tMs,
+        amp: 0.14 + 0.08 * (tMs / 90),
+        pan: -0.04 + rng() * 0.12,
+        modes: [{ f: 2650, tauMs: 4.2, w: 0.8 }, { f: 4050, tauMs: 3.2, w: 0.6 }],
+        modeRatio: 0.20,
+        noiseHz: 3500,
+        noiseQ: 1.8,
+        noiseDurMs: 1.5,
+        noiseAmp: 1.0,
+        pitchScale: 0.94 + (tMs / 90) * 0.12,
+      });
+    }
+    // Cham cu cuoi hanh trinh (96 ms + 100.5 ms)
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 96.0,
+      amp: 1.0,
+      pan: 0.12,
+      modes: [
+        { f: 1920, tauMs: 7.0, w: 0.85 },
+        { f: 2860, tauMs: 5.8, w: 1.0 },
+        { f: 3980, tauMs: 4.5, w: 0.75 },
+      ],
+      modeRatio: 0.24,
+      noiseHz: 3450,
+      noiseQ: 1.25,
+      noiseDurMs: 3.0,
+      noiseAmp: 1.0,
+      bodyF0: 270,
+      bodyF1: 155,
+      bodyTauMs: 12.0,
+      bodyAmp: 0.44,
+    });
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 100.5,
+      amp: 0.40,
+      pan: 0.08,
+      modes: [{ f: 2450, tauMs: 5.2, w: 0.8 }, { f: 3650, tauMs: 4.0, w: 0.7 }],
+      modeRatio: 0.22,
+      noiseHz: 4200,
+      noiseQ: 1.5,
+      noiseDurMs: 2.0,
+      noiseAmp: 1.0,
+    });
+
+    addCloseFoleyRoom(L, R, sampleRate, 0.12);
+    return finalizeStereo(L, R, sampleRate, 0.65, 18);
+  }
+
+  // key === 'len': dong quy lat sam vao buong dan: "XOACH-CACH" kho sac, tat nhanh (190 ms)
+  const len = Math.max(64, Math.round(0.190 * sampleRate));
+  const L = new Float32Array(len);
+  const R = new Float32Array(len);
+
+  // Lao nhanh ve truoc ("xoach")
+  addFrictionSlide(L, R, sampleRate, rng, {
+    startMs: 0, durMs: 30, f0: 2300, f1: 5800, q: 1.4, grainHz: 210, amp: 0.56, pan: 0.10, crescendo: 0.85,
+  });
+  // Gat vien dan vao buong
+  addImpactCluster(L, R, sampleRate, rng, {
+    timeMs: 14.5,
+    amp: 0.44,
+    pan: 0.08,
+    modes: [{ f: 2950, tauMs: 5.2, w: 0.85 }, { f: 4320, tauMs: 4.0, w: 0.8 }],
+    modeRatio: 0.22,
+    noiseHz: 4400,
+    noiseQ: 1.5,
+    noiseDurMs: 2.0,
+    noiseAmp: 1.0,
+  });
+  // Dap thu nhat: dau khoa nong vao duoi nong
+  addImpactCluster(L, R, sampleRate, rng, {
+    timeMs: 29.0,
+    amp: 0.96,
+    pan: 0.12,
+    modes: [
+      { f: 2040, tauMs: 7.5, w: 0.85 },
+      { f: 2980, tauMs: 6.2, w: 1.0 },
+      { f: 4180, tauMs: 4.8, w: 0.8 },
+      { f: 5340, tauMs: 3.6, w: 0.55 },
+    ],
+    modeRatio: 0.24,
+    noiseHz: 3650,
+    noiseQ: 1.2,
+    noiseDurMs: 3.2,
+    noiseAmp: 1.0,
+    bodyF0: 350,
+    bodyF1: 190,
+    bodyTauMs: 12.0,
+    bodyAmp: 0.52,
+  });
+  // "CACH" - chot xoay khoa nong dong sam (42 ms + nay 46 ms)
+  addImpactCluster(L, R, sampleRate, rng, {
+    timeMs: 42.0,
+    amp: 1.12,
+    pan: 0.14,
+    modes: [
+      { f: 1890, tauMs: 8.0, w: 0.8 },
+      { f: 2740, tauMs: 6.8, w: 1.0 },
+      { f: 3820, tauMs: 5.4, w: 0.85 },
+      { f: 4980, tauMs: 4.0, w: 0.6 },
+    ],
+    modeRatio: 0.24,
+    noiseHz: 4050,
+    noiseQ: 1.25,
+    noiseDurMs: 3.0,
+    noiseAmp: 1.0,
+    bodyF0: 310,
+    bodyF1: 170,
+    bodyTauMs: 13.0,
+    bodyAmp: 0.48,
+  });
+  addImpactCluster(L, R, sampleRate, rng, {
+    timeMs: 46.2,
+    amp: 0.46,
+    pan: 0.16,
+    modes: [{ f: 2480, tauMs: 6.0, w: 0.8 }, { f: 3680, tauMs: 4.6, w: 0.75 }],
+    modeRatio: 0.22,
+    noiseHz: 4750,
+    noiseQ: 1.6,
+    noiseDurMs: 1.8,
+    noiseAmp: 1.0,
+  });
+
+  addCloseFoleyRoom(L, R, sampleRate, 0.13);
+  for (let i = 0; i < len; i++) {
+    L[i] = softClip(L[i], 1.38, 0.04);
+    R[i] = softClip(R[i], 1.38, 0.04);
+  }
+  return finalizeStereo(L, R, sampleRate, 0.84, 24);
+}
+
+// ============================================================================
+// 4. TONG HOP TIENG NO DRONE KIEU NO THAT (crack + song ap + lua chay + manh vo)
+// ============================================================================
+
+function synthExplosion(sr) {
+  const sampleRate = sanitizeSr(sr);
+  const durSec = 0.72;
+  const len = Math.max(512, Math.round(durSec * sampleRate));
+  const L = new Float32Array(len);
+  const R = new Float32Array(len);
+  const rng = mulberry32(makeSeed(707, 13, 999));
+  const srNorm = Math.sqrt(sampleRate / 44100);
+
+  const crackHp = createBiquad('highpass', sampleRate, 900, 0.7071);
+  const roarHp = createBiquad('highpass', sampleRate, 55, 0.7071);
+  const roarLpL = createBiquad('lowpass', sampleRate, 2600, 0.7071);
+  const roarLpR = createBiquad('lowpass', sampleRate, 2450, 0.7071);
+
+  let phase = 0;
+  const atkSamp = Math.max(1, Math.round(0.0012 * sampleRate));
+
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    if ((i & 7) === 0) {
+      const fc = 240 + 2400 * Math.exp(-t / 0.11);
+      setBiquad(roarLpL, fc, 0.7071);
+      setBiquad(roarLpR, fc * 0.96, 0.7071);
+    }
+
+    const atk = i < atkSamp ? (i + 1) / atkSamp : 1;
+
+    // 1. Tia no dau (0..28 ms)
+    const crackEnv = atk * Math.exp(-t / 0.011);
+    const crack = stepBiquad(crackHp, randGauss(rng) * srNorm) * crackEnv * 0.85;
+
+    // 2. Song ap suat tram (135 -> 30 Hz)
+    const f = 30 + 105 * Math.exp(-t / 0.032);
+    phase += (TWO_PI * f) / sampleRate;
+    const subEnv = atk * Math.exp(-t / 0.085);
+    const sub = softClip(Math.sin(phase) * subEnv, 1.9, 0.14) * 0.72;
+
+    // 3. Lua ren va manh vo (0..650 ms, toi dan, hai tai khac nhau)
+    const roarEnv = atk * (0.65 * Math.exp(-t / 0.085) + 0.35 * Math.exp(-t / 0.21));
+    const nM = randGauss(rng) * srNorm;
+    const nL = (nM * 0.45 + randGauss(rng) * srNorm * 0.89) * roarEnv;
+    const nR = (nM * 0.45 + randGauss(rng) * srNorm * 0.89) * roarEnv;
+    const rL = softClip(stepBiquad(roarLpL, stepBiquad(roarHp, nL)) * 1.9, 1.4, 0.05) * 0.78;
+    const rR = softClip(stepBiquad(roarLpR, stepBiquad(roarHp, nR)) * 1.9, 1.4, 0.05) * 0.78;
+
+    L[i] += crack + sub + rL;
+    R[i] += crack + sub + rR;
+  }
+
+  // Vai manh vo vang nhe (khong ngan chuong)
+  for (let d = 0; d < 5; d++) {
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 32 + d * 42 + rng() * 24,
+      amp: 0.24 * Math.pow(0.76, d),
+      pan: (rng() - 0.5) * 1.3,
+      modes: [{ f: 1850 + d * 320, tauMs: 5.5, w: 0.8 }, { f: 3150 + d * 280, tauMs: 4.0, w: 0.7 }],
+      modeRatio: 0.22,
+      noiseHz: 2600 + d * 350,
+      noiseQ: 1.2,
+      noiseDurMs: 2.8,
+      noiseAmp: 1.0,
+    });
+  }
+
+  return finalizeStereo(L, R, sampleRate, 0.90, 75);
+}
+
+// Tao duong cong WaveShaper (mem o dinh, tuyen tinh o muc nho)
+function makeSoftClipCurve(drive = 1.18, knee = 0.75) {
+  const n = 2048;
+  const curve = new Float32Array(n);
+  const norm = Math.tanh(drive);
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / (n - 1) - 1;
+    const ax = Math.abs(x);
+    if (ax <= knee) {
+      curve[i] = x;
+    } else {
+      const s = x < 0 ? -1 : 1;
+      const excess = (ax - knee) / (1 - knee);
+      curve[i] = s * (knee + (1 - knee) * (Math.tanh(drive * excess) / norm));
+    }
+  }
+  return curve;
+}
+
+// ============================================================================
+// 5. DIEU PHOI WEBAUDIO, MO KHOA iOS/ANDROID & SU KIEN GAME
+// ============================================================================
+
+// Song am duoc tinh san bang JS thuan ngay luc con o man hinh cho (khong can AudioContext),
+// nen lan cham dau tien khong bi khung. Tan so lay mau co dinh, trinh duyet tu doi khi phat.
+const song = new Map();
+const VIEC = [
+  ['shot0', () => synthShot(0, SYNTH_SR)],
+  ['cam', () => synthCue('cam', SYNTH_SR)],
+  ...[1, 2, 3, 4].map((i) => ['shot' + i, () => synthShot(i, SYNTH_SR)]),
+  ...CUE_NAMES.filter((n) => n !== 'cam').map((n) => [n, () => synthCue(n, SYNTH_SR)]),
+  ['no', () => synthExplosion(SYNTH_SR)],
+];
+
+function laySong(ten) {
+  if (!song.has(ten)) song.set(ten, VIEC.find((v) => v[0] === ten)[1]());
+  return song.get(ten);
+}
+
 export function createAudio() {
   let ctx = null;
   let masterGain = null;
-  let compressor = null;
+  let masterComp = null;
+  let masterLimiter = null;
+  let gunBusIn = null;
+  let gunShaper = null;
+  let gunGain = null;
   let noiseBuffer = null;
+  let explosionBuffer = null;
   let isMuted = false;
 
-  // Not thuong khi ha lien tiep, cao dan theo chuoi
-  const COMBO_NOTES = [440, 493.88, 587.33, 659.25, 739.99, 880, 987.77, 1174.66, 1318.51];
+  const shotBuffers = new Array(SHOT_VARIANTS).fill(null);
+  const cueBuffers = Object.create(null);
+  const activeShotGains = [];
+  let lastShotIdx = -1;
+  let pregenScheduled = false;
+  let unlockListenersBound = false;
+  let visListenerBound = false;
+
+  function setAudioSessionPlayback() {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.audioSession) {
+        navigator.audioSession.type = 'playback';
+      }
+    } catch (_) {
+      // Khong ho tro hoac bi chan
+    }
+  }
+
+  function toAudioBuffer(c, stereo) {
+    const buf = c.createBuffer(2, stereo.L.length, SYNTH_SR);
+    buf.getChannelData(0).set(stereo.L);
+    buf.getChannelData(1).set(stereo.R);
+    return buf;
+  }
+
+  function ensureShotBuffer(idx) {
+    if (!ctx) return null;
+    if (!shotBuffers[idx]) shotBuffers[idx] = toAudioBuffer(ctx, laySong('shot' + idx));
+    return shotBuffers[idx];
+  }
+
+  function ensureCueBuffer(name) {
+    if (!ctx) return null;
+    if (!cueBuffers[name]) cueBuffers[name] = toAudioBuffer(ctx, laySong(name));
+    return cueBuffers[name];
+  }
+
+  function ensureExplosionBuffer() {
+    if (!ctx) return null;
+    if (!explosionBuffer) explosionBuffer = toAudioBuffer(ctx, laySong('no'));
+    return explosionBuffer;
+  }
+
+  /** Rai viec tinh song ra nhieu nhip nho; khi da co ctx thi doi luon thanh AudioBuffer */
+  function scheduleRemainingBuffers() {
+    if (pregenScheduled || typeof window === 'undefined') return;
+    pregenScheduled = true;
+    let i = 0;
+    const buoc = () => {
+      if (i >= VIEC.length) return;
+      laySong(VIEC[i++][0]);
+      setTimeout(buoc, 30);
+    };
+    setTimeout(buoc, 700);
+  }
+
+  function removeUnlockListeners() {
+    if (!unlockListenersBound || typeof document === 'undefined') return;
+    unlockListenersBound = false;
+    for (const evt of ['touchend', 'pointerup', 'click', 'keydown']) {
+      document.removeEventListener(evt, onFirstGesture, true);
+    }
+  }
+
+  function addUnlockListeners() {
+    if (unlockListenersBound || typeof document === 'undefined') return;
+    unlockListenersBound = true;
+    for (const evt of ['touchend', 'pointerup', 'click', 'keydown']) {
+      document.addEventListener(evt, onFirstGesture, { capture: true, passive: true });
+    }
+  }
+
+  function onFirstGesture() {
+    unlock();
+  }
+
+  function syncUnlockState() {
+    if (ctx && ctx.state === 'running') {
+      removeUnlockListeners();
+    } else {
+      addUnlockListeners();
+    }
+  }
 
   function ensureContext() {
     if (ctx) return ctx;
+    if (typeof window === 'undefined') return null;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return null;
 
+    setAudioSessionPlayback();
     ctx = new AudioCtx();
+
+    // Master bus: attack 18 ms de KHONG bop mat cu no dau 0..15 ms, sau do limiter mem chong vo
     masterGain = ctx.createGain();
     masterGain.gain.value = isMuted ? 0 : 1.05;
 
-    // Chan dinh de ban lien tuc khong be tieng
-    compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.value = -16;
-    compressor.knee.value = 20;
-    compressor.ratio.value = 5;
-    compressor.attack.value = 0.006;
-    compressor.release.value = 0.14;
+    masterComp = ctx.createDynamicsCompressor();
+    masterComp.threshold.value = -5;
+    masterComp.knee.value = 10;
+    masterComp.ratio.value = 4;
+    masterComp.attack.value = 0.018;
+    masterComp.release.value = 0.12;
 
-    masterGain.connect(compressor);
-    compressor.connect(ctx.destination);
+    masterLimiter = ctx.createWaveShaper();
+    masterLimiter.curve = makeSoftClipCurve(1.35, 0.82);
+    masterLimiter.oversample = 'none';
 
-    // Tieng xi trang 1 giay, tao mot lan roi dung lai
-    const len = Math.floor(ctx.sampleRate);
-    noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
-    const data = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    masterGain.connect(masterComp);
+    masterComp.connect(masterLimiter);
+    masterLimiter.connect(ctx.destination);
+
+    // Bus sung rieng: day manh vao WaveShaper cho gan, day, roi di thang ra bo chan dinh cuoi.
+    // KHONG cho qua DynamicsCompressor: do thuc te no bop mat cu no 0..2 ms, tieng sung con nho hon tieng lap bang dan.
+    gunBusIn = ctx.createGain();
+    gunBusIn.gain.value = 1.9;
+
+    gunShaper = ctx.createWaveShaper();
+    gunShaper.curve = makeSoftClipCurve(2.2, 0.35);
+    gunShaper.oversample = 'none';
+
+    gunGain = ctx.createGain();
+    gunGain.gain.value = isMuted ? 0 : GUN_LEVEL;
+
+    gunBusIn.connect(gunShaper);
+    gunShaper.connect(gunGain);
+    gunGain.connect(masterLimiter);
+
+    // Buffer nhieu trang 1 giay dung chung cho cac hieu ung phu
+    const nLen = Math.floor(ctx.sampleRate);
+    noiseBuffer = ctx.createBuffer(1, nLen, ctx.sampleRate);
+    const nData = noiseBuffer.getChannelData(0);
+    const rngN = mulberry32(55123);
+    for (let i = 0; i < nLen; i++) nData[i] = rngN() * 2 - 1;
+
+    // Theo doi trang thai iOS 'interrupted' va quay lai trang
+    if (typeof ctx.addEventListener === 'function') {
+      ctx.addEventListener('statechange', () => {
+        if (!ctx) return;
+        if (ctx.state === 'running') {
+          removeUnlockListeners();
+        } else if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+          addUnlockListeners();
+        }
+      });
+    }
+
+    if (!visListenerBound && typeof document !== 'undefined') {
+      visListenerBound = true;
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && ctx && (ctx.state === 'suspended' || ctx.state === 'interrupted')) {
+          setAudioSessionPlayback();
+          ctx.resume().then(syncUnlockState, () => addUnlockListeners());
+          addUnlockListeners();
+        }
+      });
+    }
 
     return ctx;
   }
 
   function unlock() {
+    setAudioSessionPlayback();
     const c = ensureContext();
     if (!c) return;
-    if (c.state === 'suspended') {
-      c.resume().catch(() => {});
+
+    if (c.state === 'suspended' || c.state === 'interrupted') {
+      c.resume().then(syncUnlockState, () => {});
     }
+
     try {
       const src = c.createBufferSource();
       src.buffer = c.createBuffer(1, 1, c.sampleRate);
       src.connect(c.destination);
       src.start(0);
     } catch (_) {
-      // Ignore if AudioContext is not ready yet
+      // Bo qua neu context chua san sang
     }
+
+    syncUnlockState();
   }
+
+  // Tu dong gan lang nghe cham dau tien ngay khi tao audio (van an toan khi khong co document)
+  addUnlockListeners();
 
   function setMuted(next) {
     isMuted = Boolean(next);
@@ -63,18 +1401,90 @@ export function createAudio() {
       const now = ctx.currentTime;
       masterGain.gain.cancelScheduledValues(now);
       masterGain.gain.setTargetAtTime(isMuted ? 0 : 1.05, now, 0.015);
+      gunGain.gain.cancelScheduledValues(now);
+      gunGain.gain.setTargetAtTime(isMuted ? 0 : GUN_LEVEL, now, 0.015);
     }
   }
 
-  function makeOut(pan) {
-    const p = Math.max(-1, Math.min(1, Number.isFinite(pan) ? pan : 0));
+  function makeOut(pan, dest = masterGain) {
+    const p = clamp(Number.isFinite(pan) ? pan : 0, -1, 1);
     if (ctx.createStereoPanner && Math.abs(p) > 0.01) {
       const panner = ctx.createStereoPanner();
       panner.pan.value = p;
-      panner.connect(masterGain);
+      panner.connect(dest);
       return panner;
     }
-    return masterGain;
+    return dest;
+  }
+
+  function playBuffer(buf, dest, { rate = 1, gain = 1, delay = 0, filterHz = 0, filterType = 'lowpass', filterGainDb = 0 } = {}) {
+    if (!ctx || !buf) return null;
+    const t0 = ctx.currentTime + delay;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.setValueAtTime(clamp(rate, 0.5, 2.0), t0);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gain, t0);
+
+    if (filterHz > 0) {
+      const flt = ctx.createBiquadFilter();
+      flt.type = filterType;
+      flt.frequency.setValueAtTime(clamp(filterHz, 40, ctx.sampleRate * 0.44), t0);
+      if (filterType === 'peaking' || filterType === 'highshelf' || filterType === 'lowshelf') {
+        flt.gain.setValueAtTime(filterGainDb, t0);
+      }
+      src.connect(flt);
+      flt.connect(g);
+    } else {
+      src.connect(g);
+    }
+
+    g.connect(dest);
+    src.start(t0);
+    return { src, gain: g, t0 };
+  }
+
+  function playShot() {
+    // Chon bien the da tinh san, tranh lap lai lien tiep
+    const ready = [];
+    for (let i = 0; i < SHOT_VARIANTS; i++) {
+      if (song.has('shot' + i)) ready.push(i);
+    }
+    if (ready.length === 0) ready.push(0);
+
+    let chosen = ready[Math.floor(Math.random() * ready.length)];
+    if (ready.length > 1 && chosen === lastShotIdx) {
+      chosen = ready[(ready.indexOf(chosen) + 1 + Math.floor(Math.random() * (ready.length - 1))) % ready.length];
+    }
+    lastShotIdx = chosen;
+
+    // Lech cao do +-6%, bo loc +-6%, am luong +-0.8 dB
+    const rate = 0.94 + Math.random() * 0.12;
+    const fltCenter = 2200 * (0.94 + Math.random() * 0.12);
+    const fltDb = (Math.random() - 0.5) * 1.4;
+    const gain = dbToLin((Math.random() * 2 - 1) * 0.8);
+
+    // Giam nhe duoi cu neu ban lien thanh chong > 3 phat de khong u hay vo
+    const now = ctx.currentTime;
+    while (activeShotGains.length > 0 && now - activeShotGains[0].t0 > 0.55) {
+      activeShotGains.shift();
+    }
+    if (activeShotGains.length >= 3) {
+      const oldest = activeShotGains.shift();
+      try {
+        oldest.gain.gain.setTargetAtTime(oldest.gain.gain.value * 0.45, now, 0.025);
+      } catch (_) {}
+    }
+
+    const voice = playBuffer(ensureShotBuffer(chosen), gunBusIn, {
+      rate,
+      gain,
+      filterHz: fltCenter,
+      filterType: 'peaking',
+      filterGainDb: fltDb,
+    });
+    if (voice) activeShotGains.push(voice);
   }
 
   function playTone(out, type, f0, f1, dur, gainPeak, delay = 0, lowpassHz = 2600) {
@@ -83,9 +1493,9 @@ export function createAudio() {
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(Math.max(40, f0), t0);
+    osc.frequency.setValueAtTime(Math.max(32, f0), t0);
     if (f1 !== f0) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t1);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(32, f1), t1);
     }
 
     g.gain.setValueAtTime(0.0001, t0);
@@ -107,8 +1517,8 @@ export function createAudio() {
     osc.stop(t1 + 0.02);
   }
 
-  // Tieng xi loc dai: f0 -> f1, q cang cao cang ra tieng kim loai
   function playNoise(out, f0, f1, q, dur, gainPeak, delay = 0) {
+    if (!noiseBuffer) return;
     const t0 = ctx.currentTime + delay;
     const t1 = t0 + dur;
     const src = ctx.createBufferSource();
@@ -120,28 +1530,19 @@ export function createAudio() {
     if (f1 !== f0) flt.frequency.exponentialRampToValueAtTime(f1, t1);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(gainPeak, t0 + 0.004);
+    g.gain.exponentialRampToValueAtTime(gainPeak, t0 + 0.003);
     g.gain.exponentialRampToValueAtTime(0.0001, t1);
     src.connect(flt);
     flt.connect(g);
     g.connect(out);
-    src.start(t0, Math.random() * Math.max(0, 0.95 - dur), dur + 0.02);
+    src.start(t0, Math.random() * Math.max(0, 0.94 - dur), dur + 0.02);
   }
-
-  // Tung nhip thay pin, khop voi canh dong trong view/gun-model.js
-  const CUES = {
-    thao(o) { playNoise(o, 3200, 2600, 2, 0.05, 0.9); playTone(o, 'sine', 420, 120, 0.22, 0.16); },
-    rutra(o) { playNoise(o, 1500, 1200, 1.5, 0.09, 0.8); playTone(o, 'square', 210, 95, 0.07, 0.26, 0, 1800); playNoise(o, 700, 380, 0.7, 0.28, 0.45, 0.04); },
-    cam(o) { playTone(o, 'sine', 170, 42, 0.24, 0.95); playNoise(o, 1100, 700, 0.9, 0.10, 1.0); playTone(o, 'square', 520, 260, 0.05, 0.30, 0, 2400); },
-    sac(o) { playTone(o, 'sawtooth', 180, 1250, 0.22, 0.24, 0, 3200); playTone(o, 'sine', 360, 2400, 0.22, 0.26, 0, 0); },
-    len(o) { playNoise(o, 2700, 2500, 3, 0.05, 0.9); playNoise(o, 1700, 1500, 3, 0.05, 0.9, 0.035); playTone(o, 'sine', 1318, 1310, 0.24, 0.2, 0.06, 0); },
-  };
 
   function handleEvent(ev, pan = 0) {
     if (isMuted || !ev || !ev.type) return;
     if (!ctx) return;
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+      ctx.resume().then(syncUnlockState, () => {});
       return;
     }
 
@@ -149,105 +1550,111 @@ export function createAudio() {
 
     switch (ev.type) {
       case 'shot': {
-        // Phat plasma: danh gon, co than tram
-        playTone(out, 'sawtooth', 1500, 190, 0.13, 0.28, 0, 5200);
-        playTone(out, 'sine', 260, 58, 0.12, 0.55, 0, 0);
-        playNoise(out, 2600, 1100, 0.8, 0.07, 0.50);
+        playShot();
         break;
       }
 
       case 'empty': {
-        playNoise(out, 2400, 2100, 4, 0.035, 0.5);
-        playTone(out, 'square', 170, 120, 0.05, 0.10, 0.02, 900);
+        const buf = ensureCueBuffer('empty');
+        playBuffer(buf, masterGain, { rate: 0.96 + Math.random() * 0.08, gain: 0.72 });
         break;
       }
 
       case 'gunCue': {
-        CUES[ev.cue]?.(out);
+        if (CUE_NAMES.includes(ev.cue)) {
+          const buf = ensureCueBuffer(ev.cue);
+          const gainMap = { thao: 0.68, rutra: 0.76, cam: 1.0, sac: 0.78, len: 0.90 };
+          playBuffer(buf, masterGain, {
+            rate: 0.97 + Math.random() * 0.06,
+            gain: gainMap[ev.cue] ?? 0.80,
+          });
+        }
         break;
       }
 
       case 'droneHit': {
-        // Dan cham vo thep
-        playNoise(out, 3400, 2200, 5, 0.07, 0.55);
-        playTone(out, 'triangle', 1180, 640, 0.09, 0.16, 0, 4200);
+        // Dan cham vo thep kho gon, NHO hon han phat sung
+        playNoise(out, 2800, 1400, 1.6, 0.032, 0.34);
+        playTone(out, 'triangle', 460, 190, 0.035, 0.14, 0, 2200);
         break;
       }
 
       case 'droneDown': {
         const boss = ev.droneType === 'boss';
-        const k = boss ? 1.7 : ev.droneType === 'tank' ? 1.3 : 1;
-        playTone(out, 'sine', 150, 34, 0.36 * k, 0.75, 0, 0);
-        playNoise(out, 900, 160, 0.6, 0.34 * k, 0.8);
-        playNoise(out, 3800, 1500, 3, 0.20, 0.22, 0.05); // manh giap vang
-        const note = COMBO_NOTES[Math.min(COMBO_NOTES.length, Math.max(1, ev.combo || 1)) - 1];
-        playTone(out, 'triangle', note, note, 0.16, 0.13, 0.05, 3600);
-        playTone(out, 'sine', note * 2, note * 2, 0.20, 0.09, 0.10, 0);
+        const tank = ev.droneType === 'tank';
+        const expBuf = ensureExplosionBuffer();
+        const baseRate = boss ? 0.74 : tank ? 0.86 : 0.96 + Math.random() * 0.14;
+        const baseGain = boss ? 1.0 : tank ? 1.0 : 0.95;
+        playBuffer(expBuf, out, { rate: baseRate, gain: baseGain });
+
         if (boss) {
-          for (const d of [0.16, 0.33, 0.50]) {
-            playTone(out, 'sine', 120, 30, 0.5, 0.6, d, 0);
-            playNoise(out, 700, 120, 0.5, 0.45, 0.6, d);
-          }
-          playTone(masterGain, 'sawtooth', 110, 440, 0.7, 0.12, 0.6, 1800);
-          playTone(masterGain, 'triangle', 880, 880, 0.6, 0.14, 1.1, 3200);
+          playBuffer(expBuf, out, { rate: 0.82, gain: 0.56, delay: 0.17 });
+          playBuffer(expBuf, out, { rate: 0.68, gain: 0.66, delay: 0.36 });
         }
+
+        // Tieng diem thuong giu lai nhung nho, gon
+        const note = COMBO_NOTES[Math.min(COMBO_NOTES.length, Math.max(1, ev.combo || 1)) - 1];
+        playTone(out, 'triangle', note, note, 0.13, 0.075, 0.06, 3200);
+        playTone(out, 'sine', note * 2, note * 2, 0.15, 0.045, 0.10, 0);
         break;
       }
 
       case 'droneCharge': {
-        // Canh bao sap ban: rit len dan
-        playTone(out, 'sawtooth', 190, 760, 0.42, 0.10, 0, 1700);
-        playTone(out, 'sine', 380, 1520, 0.42, 0.10, 0, 0);
+        // Canh bao drone sap ban (nhe, ro, khong gat)
+        playTone(out, 'triangle', 220, 680, 0.38, 0.09, 0, 1600);
+        playTone(out, 'sine', 440, 1360, 0.38, 0.06, 0, 0);
         break;
       }
 
       case 'droneFire': {
-        playTone(out, 'sawtooth', 780, 140, 0.20, 0.17, 0, 2600);
-        playNoise(out, 1300, 500, 1, 0.12, 0.35);
+        // Phat ban cua drone (phan biet ro voi sung cua nguoi choi)
+        playTone(out, 'sawtooth', 720, 150, 0.18, 0.13, 0, 2200);
+        playNoise(out, 1400, 520, 1.1, 0.10, 0.24);
         break;
       }
 
       case 'boltDown': {
-        playNoise(out, 4200, 1800, 2, 0.12, 0.45);
-        playTone(out, 'sine', 1760, 520, 0.12, 0.16, 0, 0);
+        // Ban ha dan dich giua khong trung
+        playNoise(out, 3600, 1500, 1.8, 0.085, 0.32);
+        playTone(out, 'sine', 1320, 460, 0.09, 0.10, 0, 0);
         break;
       }
 
       case 'playerHit': {
-        // Trung giap: tieng nen tram va hai nhip bao dong ngan
-        playTone(masterGain, 'sine', 130, 38, 0.32, 0.85, 0, 0);
-        playNoise(masterGain, 500, 180, 0.7, 0.2, 0.7);
-        playTone(masterGain, 'square', 620, 620, 0.07, 0.07, 0.10, 1600);
-        playTone(masterGain, 'square', 620, 620, 0.07, 0.07, 0.22, 1600);
+        // Trung don: cu nen tram + hai nhip canh bao ngan
+        playTone(masterGain, 'sine', 125, 36, 0.28, 0.58, 0, 0);
+        playNoise(masterGain, 520, 160, 0.7, 0.18, 0.45);
+        playTone(masterGain, 'triangle', 580, 580, 0.06, 0.06, 0.09, 1400);
+        playTone(masterGain, 'triangle', 580, 580, 0.06, 0.06, 0.20, 1400);
         break;
       }
 
       case 'waveStart': {
         if (ev.boss) {
-          for (const d of [0, 0.42, 0.84]) {
-            playTone(masterGain, 'sawtooth', 98, 92, 0.36, 0.26, d, 700);
-            playTone(masterGain, 'square', 392, 330, 0.24, 0.07, d, 1400);
+          for (const d of [0, 0.40, 0.80]) {
+            playTone(masterGain, 'sawtooth', 96, 88, 0.34, 0.19, d, 620);
+            playTone(masterGain, 'triangle', 360, 310, 0.20, 0.06, d, 1200);
           }
         } else {
-          playTone(masterGain, 'sawtooth', 110, 330, 0.34, 0.11, 0, 1500);
-          playTone(masterGain, 'triangle', 660, 660, 0.12, 0.16, 0.22, 3200);
-          playTone(masterGain, 'triangle', 880, 880, 0.20, 0.16, 0.34, 3200);
+          playTone(masterGain, 'triangle', 220, 330, 0.24, 0.10, 0, 1500);
+          playTone(masterGain, 'triangle', 587.33, 587.33, 0.12, 0.11, 0.18, 2800);
+          playTone(masterGain, 'triangle', 880, 880, 0.18, 0.11, 0.30, 2800);
         }
         break;
       }
 
       case 'waveClear': {
         [440, 587.33, 880].forEach((f, i) => {
-          playTone(masterGain, 'triangle', f, f, 0.26, 0.16, i * 0.09, 3200);
-          playTone(masterGain, 'sine', f * 2, f * 2, 0.22, 0.05, i * 0.09, 0);
+          playTone(masterGain, 'triangle', f, f, 0.22, 0.11, i * 0.09, 2800);
+          playTone(masterGain, 'sine', f * 2, f * 2, 0.18, 0.04, i * 0.09, 0);
         });
         break;
       }
 
       case 'gameOver': {
-        playTone(masterGain, 'sawtooth', 330, 55, 1.1, 0.2, 0, 1100);
-        playTone(masterGain, 'sine', 165, 36, 1.2, 0.5, 0.05, 0);
-        playNoise(masterGain, 600, 120, 0.6, 0.9, 0.35, 0.05);
+        playTone(masterGain, 'sawtooth', 260, 52, 0.95, 0.16, 0, 950);
+        playTone(masterGain, 'sine', 150, 34, 1.05, 0.38, 0.04, 0);
+        playNoise(masterGain, 540, 120, 0.65, 0.80, 0.26, 0.04);
         break;
       }
 
@@ -255,6 +1662,8 @@ export function createAudio() {
         break;
     }
   }
+
+  scheduleRemainingBuffers();
 
   return {
     unlock,
