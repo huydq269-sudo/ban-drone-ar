@@ -2250,6 +2250,8 @@ export function createDragon(scene, kit) {
   let activeId = null;
   let introT = 0;
   let flapPhase = 0;
+  let flySpeed = 0;
+  let flyClimb = 0;
   let breathTimer = 0;
   let staggerPulse = 0;
   let phaseRoar = 0;
@@ -2465,8 +2467,8 @@ export function createDragon(scene, kit) {
       // wingArm dao dong rat nhe -> khop canh tai (±2.50, 1.35, -0.20) on dinh
       bones[bArm].rotation.z  = side * (side*.036 + flapWave * 0.029 - stagger * 0.025);
       bones[bArm].rotation.y  = side * (-flapWave * 0.014);
-      bones[bHand].rotation.z = side * (flapWave * 0.24 - stagger * 0.14 - introRem * 1.08 + side*.155);
-      bones[bHand].rotation.y = side * (-flapLag * 0.28 - charging * 0.14);
+      bones[bHand].rotation.z = side * (flapWave * (0.24 + flySpeed*.20) - stagger * 0.14 - introRem * 1.08 + side*.155);
+      bones[bHand].rotation.y = side * (-flapLag * (0.28 + flySpeed*.22) - charging * 0.14);
     } else {
       const jitter = Math.sin(t * 11 + side * 2) * 0.035;
       bones[bArm].rotation.z  = -side * 0.10;
@@ -2671,7 +2673,7 @@ export function createDragon(scene, kit) {
 
       root.position.set(
         lastX + Math.sin(t * 52) * shake,
-        lastY - slump * 2.15 + Math.cos(t * 47) * shake * 0.6,
+        lastY - slump * Math.max(2.15, lastY + 0.4) + Math.cos(t * 47) * shake * 0.6,
         lastZ + Math.sin(t * 39) * shake * 0.5
       );
       const finalYaw=portrait?Math.atan2(_camPos.x-lastX,_camPos.z-lastZ):lastFacing;
@@ -2776,7 +2778,7 @@ export function createDragon(scene, kit) {
     const curId = d.id !== undefined ? d.id : '__dragon__';
     if (activeId !== curId || !root.visible) {
       activeId = curId;
-      introT = 0;
+      introT = flySpeed = flyClimb = 0;
       prevWingL = wingL;
       prevWingR = wingR;
       breathTimer = 0;
@@ -2800,14 +2802,18 @@ export function createDragon(scene, kit) {
     const breathAmt = breathTimer > 0 ? Math.min(1, breathTimer / 0.12) : 0;
 
     root.position.set(x, y, z);
-    root.rotation.set(0, facing, 0);
+    root.rotation.set(0, facing, d.nghieng || 0);
     rig.position.set(0, introRem * 4.6, -introRem * 18.0);
     rig.rotation.set(introRem * 0.28, 0, 0);
     rig.scale.setScalar(1);
 
     const speedMul = phase === 3 ? 1.45 : phase === 2 ? 1.22 : 1.0;
     const introFlapBoost = 1 + .35*(1-smoothstep(1.45,1.6,introT));
-    flapPhase += dts * (TWO_PI / 1.8) * speedMul * introFlapBoost;
+    // Bay nhanh hoac len cao thi vo canh gap, sai rong va duoi chan ra sau; bay cham lai thi tho nhe nhu cu
+    const vx=Number.isFinite(d.vx)?d.vx:0, vy=Number.isFinite(d.vy)?d.vy:0, vz=Number.isFinite(d.vz)?d.vz:0;
+    flySpeed+=(clamp(Math.hypot(vx,vy,vz)/3.4,0,1.2)-flySpeed)*(1-Math.exp(-4*dts));
+    flyClimb+=(clamp(vy/1.6,-1,1)-flyClimb)*(1-Math.exp(-4*dts));
+    flapPhase += dts * (TWO_PI / 1.8) * speedMul * introFlapBoost * (1 + flySpeed*.35 + Math.max(0,flyClimb)*.35);
     const flapWave = Math.sin(flapPhase) + 0.22 * Math.sin(flapPhase * 2);
     const flapLag  = Math.sin(flapPhase - 0.72) + 0.18 * Math.sin((flapPhase - 0.72) * 2);
     const breathCycle = Math.sin(flapPhase*.60);
@@ -2892,7 +2898,7 @@ export function createDragon(scene, kit) {
       const bSh = s < 0 ? BI.shinL : BI.shinR;
       const stride=Math.sin(flapPhase*.72+s*1.42);
       bones[bTh].rotation.z=.158*stride;
-      bones[bTh].rotation.x=(s<0?-.23:.12)+.18*Math.sin(flapPhase*.72+s*1.42-.9)+introRem*.30;
+      bones[bTh].rotation.x=(s<0?-.23:.12)+.18*Math.sin(flapPhase*.72+s*1.42-.9)+introRem*.30+flySpeed*.34;
       bones[bSh].rotation.x = (s<0?.63:-.06) -Math.sin(flapPhase - 1.2 + s * 0.3) * 0.05 - introRem * 0.24;
     }
 

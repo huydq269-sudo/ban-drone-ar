@@ -8,7 +8,7 @@ const huong = (d) => { const l = Math.hypot(d.x, d.y, d.z); return { x: d.x / l,
 function tran({ tre = 0.04, rung = 0.03, mat = 0.05, wave = 1, giay = 400, hat = 7, chuBan = true, khachBan = true, danhDan = true, sai = 0.01, sungChu = 'truong', sungKhach = 'truong' } = {}) {
   const r = rng(hat), r2 = rng(hat + 99); let t = 0; const dc = [], dk = []; let cC = 0, cK = 0, goiTin = 0, byte = 0;
   const duong = (den, la) => (m, nhanh) => { const s = JSON.stringify(m); goiTin++; byte += s.length; if (nhanh && r() < mat) return; let luc = t + tre + r() * rung; if (!nhanh) { if (la) { luc = Math.max(luc, cK); cK = luc; } else { luc = Math.max(luc, cC); cC = luc; } } den.push({ luc, s }); };
-  const chu = createHostGame(createGame({ rng: rng(hat + 1) }), duong(dk, true)), khach = createGuestGame(duong(dc, false)); const kq = { evC: [], evK: [], lech: [], danLech: [], loi: [] };
+  const chu = createHostGame(createGame({ rng: rng(hat + 1) }), duong(dk, true)), khach = createGuestGame(duong(dc, false)); const kq = { evC: [], evK: [], lech: [], lechRong: [], danLech: [], loi: [] };
   const nhanCho = (ds, may) => { ds.sort((a, b) => a.luc - b.luc); while (ds.length && ds[0].luc <= t) { const m = JSON.parse(ds.shift().s); if (m.t === 'batDau') khach.start(m); else if (!may.nhan(m)) kq.loi.push('tin la ' + m.t); } };
   chu.start({ wave }); const dt = 1 / 60; let hoiC = 0, hoiK = 0.07; const lichSu = [];
   const ngam = (may) => { const s = may.state, d = danhDan && s.bolts.find((b) => Math.hypot(b.x, b.y, b.z) < 4) || s.drones.find((x) => x.type !== 'dragon') || s.drones[0]; if (!d) return null; const v = d.type === 'dragon' ? { x: d.x + Math.sin(d.facing), y: d.y + 0.15, z: d.z + Math.cos(d.facing) } : { ...d }; const l = Math.hypot(v.x, v.y, v.z); v.x += (r2() - 0.5) * sai * l; v.y += (r2() - 0.5) * sai * l; return huong(v); };
@@ -17,13 +17,13 @@ function tran({ tre = 0.04, rung = 0.03, mat = 0.05, wave = 1, giay = 400, hat =
     nhanCho(dc, chu); nhanCho(dk, khach); hoiC -= dt; hoiK -= dt; if (chu.state.sung !== sungChu) chu.doiSung(sungChu); if (khach.state.sung !== sungKhach) khach.doiSung(sungKhach);
     if (chuBan && hoiC <= 0) { const d = ngam(chu); if (d) { chu.fire(d); hoiC = nghi(chu); } } if (khachBan && hoiK <= 0) { const d = ngam(khach); if (d) { khach.fire(d); hoiK = nghi(khach); } }
     chu.step(dt); khach.step(dt); lichSu.push({ t, m: new Map(chu.state.drones.map((d) => [d.id, [d.x, d.y, d.z]])) }); if (lichSu.length > 60) lichSu.shift();
-    for (const d of khach.state.drones) { const v = chu.state.drones.find((x) => x.id === d.id); if (v) kq.lech.push(Math.hypot(v.x - d.x, v.y - d.y, v.z - d.z)); }
+    for (const d of khach.state.drones) { const v = chu.state.drones.find((x) => x.id === d.id); if (v) (d.type === 'dragon' ? kq.lechRong : kq.lech).push(Math.hypot(v.x - d.x, v.y - d.y, v.z - d.z)); }
     for (const b of khach.state.bolts) { const v = chu.state.bolts.find((x) => x.id === b.id); if (v) kq.danLech.push(Math.hypot(v.x - 1.5 * v.di - b.x, v.y + 0.2 * v.di - b.y, v.z - b.z)); }
     kq.evC.push(...chu.drainEvents()); kq.evK.push(...khach.drainEvents());
   }
   for (let i = 0; i < 60; i++) { t += dt; nhanCho(dk, khach); kq.evK.push(...khach.drainEvents()); }
   const p = (a, q) => (a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * q))] : 0);
-  return { ...kq, chu, khach, giay: t, kbs: byte / t / 1024, lech95: p(kq.lech, 0.95), dan95: p(kq.danLech, 0.95), dem: (ds, ten) => ds.filter((e) => e.type === ten).length };
+  return { ...kq, chu, khach, giay: t, kbs: byte / t / 1024, lech95: p(kq.lech, 0.95), rong95: p(kq.lechRong, 0.95), dan95: p(kq.danLech, 0.95), dem: (ds, ten) => ds.filter((e) => e.type === ten).length };
 }
 export { tran };
 test('hai nguoi di het 3 ban, ha rong, hai may cung ket qua', () => {
@@ -34,12 +34,12 @@ test('hai nguoi di het 3 ban, ha rong, hai may cung ket qua', () => {
   }
 });
 test('hinh hai may lech it, trung ben khach deu duoc tinh', () => {
-  const k = tran({ hat: 5 }); assert.ok(k.lech95 < 0.55, `drone lech ${k.lech95}`); /* ve lui 0,1 s + mang 0,07 s, drone nhanh nhat chung 3 m/s: lech toi da co 0,5 m; khach tu tinh trung nen khong lam mat phat ban */ assert.ok(k.dan95 < 0.6, `dan lech ${k.dan95}`);
+  const k = tran({ hat: 5 }); assert.ok(k.lech95 < 0.8, `drone lech ${k.lech95}`); /* ve lui 0,1 s + mang 0,07 s, quai can xong nhay lui 5,5 m/s: lech toi da co 0,9 m; khach tu tinh trung nen khong lam mat phat ban */ assert.ok(k.rong95 > 0 && k.rong95 < 0.9, `rong lech ${k.rong95}`); /* luc bo nhao rong bay 4 m/s */ assert.ok(k.dan95 < 0.6, `dan lech ${k.dan95}`);
   const thay = k.evK.filter((e) => e.type === 'shot' && e.hit).length, tinh = k.chu.state.ban.hits; assert.ok(tinh / thay > 0.93, `${tinh}/${thay}`); assert.ok(k.kbs < 60, `${k.kbs} KB/s`);
 });
 test('doi chung: mang mat het khung thi phep do phai bao hong', () => { const k = tran({ hat: 5, mat: 1, giay: 30 }); assert.equal(k.khach.state.drones.length, 0); assert.equal(k.chu.state.ban.hits, 0); });
 test('mot nguoi guc thi nguoi kia giu tran, 8 giay sau dung day', () => {
-  let guc = 0, day = 0; for (const hat of [2, 4, 6, 9, 10, 13]) { const k = tran({ hat, wave: 2, chuBan: hat % 4 === 2, khachBan: hat % 4 !== 2, danhDan: false, sai: 0.35, giay: 150 }); guc += k.dem(k.evC, 'guc') + k.dem(k.evC, 'banGuc'); day += k.dem(k.evC, 'dungDay') + k.dem(k.evC, 'banDungDay'); assert.equal(k.dem(k.evC, 'guc'), k.dem(k.evK, 'banGuc')); assert.equal(k.dem(k.evC, 'banGuc'), k.dem(k.evK, 'guc')); }
+  let guc = 0, day = 0; for (const hat of [2, 4, 6, 9, 10, 13]) { const k = tran({ hat, wave: 2, chuBan: hat % 4 === 2, khachBan: hat % 4 !== 2, danhDan: false, sai: 0.3, giay: 150 }); guc += k.dem(k.evC, 'guc') + k.dem(k.evC, 'banGuc'); day += k.dem(k.evC, 'dungDay') + k.dem(k.evC, 'banDungDay'); assert.equal(k.dem(k.evC, 'guc'), k.dem(k.evK, 'banGuc')); assert.equal(k.dem(k.evC, 'banGuc'), k.dem(k.evK, 'guc')); }
   assert.ok(guc > 2 && day > 0, `guc ${guc} day ${day}`);
 });
 test('ca hai guc thi thua', () => { const k = tran({ hat: 3, wave: 2, chuBan: false, khachBan: false, giay: 200 }); assert.equal(k.chu.state.phase, 'over'); assert.equal(k.khach.state.won, false); });

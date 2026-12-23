@@ -9,6 +9,7 @@ export const HOI_SINH = 8;
 const GOC = Object.freeze({ x: 0, y: 0, z: 0 });
 const NO_EVENTS = Object.freeze([]);
 const DEG = Math.PI / 180;
+const tron = (a, b, u) => a + (b - a) * u;
 export const BAN_CUOI = 3;   // rong ra o ban 3, ha rong la thang
 export const SAN = -1.25;    // mat dat so voi mat nguoi choi, met
 const TAM_NO = 2;            // ban kinh no cua dai bac, met
@@ -33,7 +34,7 @@ export const laQuai = (type) => Object.hasOwn(QUAI, type);
 export const coSung = (ten) => typeof ten === 'string' && Object.hasOwn(SUNG, ten);
 const CAN = 3;               // toi gan muc nay thi lay da roi can
 const NGHI_CAN = 2.4;        // giay giua hai cu can cua ca bay
-const HOI_HA_QUAI = 2;       // ha mot quai dat hoi lai chung nay mau
+const HOI_HA_QUAI = 3;       // ha mot quai dat hoi lai chung nay mau
 
 /** bay: drone tren troi. dat: tong so quai dat, cungLuc: nhieu nhat bao nhieu con mot luc, nhip: giay giua hai con, goc: do lech trai phai */
 const BAN = {
@@ -59,17 +60,23 @@ const ZONES = [
   { part: 'legs', x: 0, y: -1.9, z: 0.1, radius: 1, dmg: 1 },
 ];
 
+/** Rong bay so 8 truoc mat. rong: lech trai phai toi da (rad), nhip: toc do bay. Do cao va khoang cach tinh bang met. */
+const BAY_RONG = { 1: { rong: 0.5, nhip: 0.6 }, 2: { rong: 0.6, nhip: 0.62 }, 3: { rong: 0.68, nhip: 0.68 } };
+const CAO_RONG = 2.3;        // do cao giua duong bay
+const BO_NHAO = 3.2;         // giay cho mot cu bo nhao sau khi phun lua
+
 function dragonDistance(dir, d, result) {
   if (d.dead) return Infinity;
-  const c = Math.cos(d.facing), s = Math.sin(d.facing);
+  const c = Math.cos(d.facing), s = Math.sin(d.facing), cn = Math.cos(d.nghieng), sn = Math.sin(d.nghieng);
   let best = Infinity, damage = 0;
   for (let i = 0; i < ZONES.length; i++) {
     const zone = ZONES[i];
     const dmg = zone.wing && !d.wings[zone.wing] ? 1 : zone.dmg;
     if (dmg < damage) continue;
-    const x = d.x + zone.x * c + zone.z * s;
-    const y = d.y + zone.y;
-    const z = d.z - zone.x * s + zone.z * c;
+    const ngang = zone.x * cn - zone.y * sn;
+    const x = d.x + ngang * c + zone.z * s;
+    const y = d.y + zone.x * sn + zone.y * cn;
+    const z = d.z - ngang * s + zone.z * c;
     const t = dir.x * x + dir.y * y + dir.z * z;
     const h2 = zone.radius ** 2 - (x*x + y*y + z*z - t*t);
     if (t <= 0 || h2 < 0) continue;
@@ -196,8 +203,8 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
       phase: rng() * Math.PI * 2, cooldown: 2.5 + rng() * 3,
     };
     if (type === 'dragon') {
-      Object.assign(drone, { facing: 0, phase: 1, stagger: 0, wings: { L: 1, R: 1 } });
-      Object.assign(motion, { cooldown: breathDelay(1), weakDamage: 0, remaining: 0, interval: 0 });
+      Object.assign(drone, { y: CAO_RONG, facing: 0, nghieng: 0, phase: 1, stagger: 0, wings: { L: 1, R: 1 } });
+      Object.assign(motion, { bay: 0, da: 0, rong: BAY_RONG[1].rong, bo: 0, gan: 0, sut: 0, cho: 1.8, cooldown: breathDelay(1), weakDamage: 0, remaining: 0, interval: 0 });
     }
     movement.set(drone, motion);
     state.drones.push(drone);
@@ -489,14 +496,33 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     }
   }
 
-  function tickDragon(d, m, dt, charging) {
-    const yaw = 0.14 * Math.sin(state.time * 0.24);
-    const x = 11 * Math.sin(yaw), z = -11 * Math.cos(yaw);
+  /** Luon hinh so 8, lay da phun lua thi bay cham lai cho de ban loi, phun xong thi bo nhao lai gan, choang thi chung xuong. */
+  function bayRong(d, m, dt) {
+    const kieu = BAY_RONG[d.phase], ban = d.stagger > 0 || d.charging > 0 || m.remaining > 0;
+    m.cho = Math.max(0, m.cho - dt);
+    m.da += ((m.cho > 0 ? 0 : ban ? 0.08 : 1) - m.da) * (1 - Math.exp(-3.5 * dt));
+    m.rong += (kieu.rong - m.rong) * (1 - Math.exp(-m.da * dt));
+    m.sut += ((d.stagger > 0 ? 1 : 0) - m.sut) * (1 - Math.exp(-4 * dt));
+    m.bay += kieu.nhip * m.da * dt;
+    m.bo = d.stagger > 0 ? 0 : Math.max(0, m.bo - dt);
+    m.gan += ((m.bo > 0 ? Math.sin(m.bo / BO_NHAO * Math.PI) ** 2 : 0) - m.gan) * (1 - Math.exp(-8 * dt));
+    const yaw = m.rong * Math.sin(m.bay);
+    const xa = tron(11 - 1.2 * (1 - Math.cos(m.bay * 0.7)), 7, m.gan);
+    const x = xa * Math.sin(yaw), z = -xa * Math.cos(yaw);
+    const y = tron(CAO_RONG + 1.1 * Math.sin(m.bay * 2), 1.3, m.gan) - 0.9 * m.sut;
     d.vx = (x - d.x) / dt;
+    d.vy = (y - d.y) / dt;
     d.vz = (z - d.z) / dt;
     d.x = x;
+    d.y = y;
     d.z = z;
     d.facing = Math.atan2(-x, -z);
+    const ngang = d.vx * Math.cos(d.facing) - d.vz * Math.sin(d.facing); // bay sang phai thi nghieng canh phai xuong
+    d.nghieng += (Math.max(-0.4, Math.min(0.4, -0.11 * ngang)) - d.nghieng) * (1 - Math.exp(-4 * dt));
+  }
+
+  function tickDragon(d, m, dt, charging) {
+    bayRong(d, m, dt);
     if (d.stagger > 0) {
       d.stagger = Math.max(0, d.stagger - dt / 1.6);
       return;
@@ -523,7 +549,10 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     const spread = (m.remaining - (m.count + 1) / 2) * 0.14;
     launchBolt(d, TYPES.dragon, spread, m.remaining === m.count);
     m.interval += 0.22;
-    if (--m.remaining === 0) m.cooldown = breathDelay(d.phase);
+    if (--m.remaining === 0) {
+      m.cooldown = breathDelay(d.phase);
+      m.bo = BO_NHAO;
+    }
   }
 
   // Chia deu dan cho hai nguoi, bo qua nguoi dang guc
@@ -541,9 +570,13 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
 
   function launchBolt(drone, stats, spread = 0, first = false) {
     const fire = drone.type === 'dragon';
-    const x = drone.x + (fire ? 2 * Math.sin(drone.facing) : 0);
-    const y = drone.y + (fire ? 2.15 : 0);
-    const z = drone.z + (fire ? 2 * Math.cos(drone.facing) : 0);
+    let { x, y, z } = drone;
+    if (fire) { // mieng rong o (0, 2.15, 2), nghieng theo than
+      const c = Math.cos(drone.facing), s = Math.sin(drone.facing), ngang = -2.15 * Math.sin(drone.nghieng);
+      x += ngang * c + 2 * s;
+      y += 2.15 * Math.cos(drone.nghieng);
+      z += 2 * c - ngang * s;
+    }
     const nham = chonNguoi(), dich = nham ? CHO_DUNG : GOC;
     const dx = x - dich.x, dy = y - dich.y, dz = z - dich.z;
     const distance = Math.hypot(dx, dy, dz);

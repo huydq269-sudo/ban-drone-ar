@@ -202,8 +202,8 @@ export function createFXManager(scene, kit) {
   });
   let tuoiRong = 0;
   function nhanRong(d, dt) {
-    tuoiRong = d ? tuoiRong + dt : 0; const hien = Boolean(d) && tuoiRong > 1.8, c = hien ? Math.cos(d.facing || 0) : 1, s = hien ? Math.sin(d.facing || 0) : 0;
-    for (const n of NHAN) { n.sp.visible = hien && (tuoiRong < 10 || (!n.canh && d.stagger > 0)) && !(n.canh && d.wings && d.wings[n.canh] <= 0); /* chi nhac luc dau va luc choang, do roi mat */ if (n.sp.visible) n.sp.position.set(d.x + n.nx * c + n.nz * s, d.y + n.ny, d.z - n.nx * s + n.nz * c); }
+    tuoiRong = d ? tuoiRong + dt : 0; const hien = Boolean(d) && tuoiRong > 1.8, c = hien ? Math.cos(d.facing || 0) : 1, s = hien ? Math.sin(d.facing || 0) : 0, cn = hien ? Math.cos(d.nghieng || 0) : 1, sn = hien ? Math.sin(d.nghieng || 0) : 0;
+    for (const n of NHAN) { n.sp.visible = hien && (tuoiRong < 10 || (!n.canh && d.stagger > 0)) && !(n.canh && d.wings && d.wings[n.canh] <= 0); /* chi nhac luc dau va luc choang, do roi mat */ if (n.sp.visible) { const ngang = n.nx * cn - n.ny * sn; n.sp.position.set(d.x + ngang * c + n.nz * s, d.y + n.nx * sn + n.ny * cn, d.z - ngang * s + n.nz * c); } }
   }
 
   const hen = Array.from({ length: 3 }, () => ({ con: 0, x: 0, y: 0, z: 0 }));

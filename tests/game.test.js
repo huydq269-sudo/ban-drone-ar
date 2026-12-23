@@ -314,8 +314,9 @@ function dragonGame(rng = seeded()) {
 }
 
 function point(d, x, y, z) {
-  const c = Math.cos(d.facing), s = Math.sin(d.facing);
-  return { x: d.x + x*c + z*s, y: d.y + y, z: d.z - x*s + z*c };
+  const c = Math.cos(d.facing), s = Math.sin(d.facing), r = d.nghieng;
+  const X = x*Math.cos(r) - y*Math.sin(r), Y = x*Math.sin(r) + y*Math.cos(r);
+  return { x: d.x + X*c + z*s, y: d.y + Y, z: d.z - X*s + z*c };
 }
 
 function simulate(game) {
@@ -362,16 +363,50 @@ test('wave selection, restart and normal progression to the final wave', () => {
   assert.deepEqual(g.drainEvents(), [{ type: 'waveStart', wave: 3, boss: true, dragon: true }]);
   assert.deepEqual(g.state.drones.map(d => d.type), ['dragon', 'scout', 'scout']);
   const d = g.state.drones[0];
+  assert.deepEqual([d.x, d.z], [0, -11]);
+  g.step(1.7);
+  assert.ok(Math.abs(d.x) < 0.01, 'dung yen trong luc sa xuong');
   g.step(2);
-  assert.ok(Math.abs(Math.hypot(d.x, d.z) - 11) < 1e-8);
   assert.equal(d.facing, Math.atan2(-d.x, -d.z));
-  assert.ok(d.x > 0 && d.x < 1);
+  assert.ok(d.x > 0.5);
+});
+
+test('dragon flies: wide loops, swoops after breathing, hovers while charging, sinks when stunned', () => {
+  const g = dragonGame();
+  const { state } = g, d = state.drones[0];
+  let left = 0, right = 0, low = 9, high = 0, near = 99, bank = [0, 0], turn = 0, hover = 0, last = 0, swoop = 99, breathed = 0;
+  for (let i = 0; i < 60 * 60; i++) {
+    state.hp = 100;
+    state.drones.length = 1;
+    if (i === 1500) d.phase = 3;
+    g.step(1 / 60);
+    const yaw = Math.atan2(d.x, -d.z), away = Math.hypot(d.x, d.z);
+    left = Math.min(left, yaw); right = Math.max(right, yaw); low = Math.min(low, d.y); high = Math.max(high, d.y); near = Math.min(near, away);
+    bank = [Math.min(bank[0], d.nghieng), Math.max(bank[1], d.nghieng)];
+    if (i) turn = Math.max(turn, Math.abs(yaw - last) * 60);
+    last = yaw;
+    if (d.charging > 0.6) hover = Math.max(hover, Math.hypot(d.vx, d.vy, d.vz));
+    if (g.drainEvents().some(e => e.type === 'dragonBreath')) breathed = state.time;
+    if (breathed && state.time - breathed < 4) swoop = Math.min(swoop, away);
+  }
+  const deg = 180 / Math.PI;
+  assert.ok(left * deg < -25 && right * deg > 25 && right * deg < 45, `${left * deg} den ${right * deg} do`);
+  assert.ok(low > 1 && high > 3.2 && high < 3.6, `cao ${low} den ${high}`);
+  assert.ok(near > 6.9 && near < 7.6 && swoop === near, `gan nhat ${near}, bo nhao ${swoop}`);
+  assert.ok(bank[0] < -0.15 && bank[1] > 0.15, `nghieng ${bank}`);
+  assert.ok(turn * deg < 32, `quay ${turn * deg} do moi giay`);
+  assert.ok(hover < 1.1, `luc lay da ${hover} m/s`);
+  const y = d.y;
+  d.stagger = 1;
+  g.step(0.8);
+  assert.ok(d.y < y - 0.4 || d.y < 1.6);
 });
 
 test('rotated zones use exact surfaces and highest multiplier, including a grazing core behind body', () => {
   const g = dragonGame();
   const [d, scout] = g.state.drones;
-  g.step(2);
+  g.step(3);
+  assert.ok(Math.abs(d.nghieng) > 0.2, 'phai do luc rong dang nghieng');
   g.state.drones.length = 1;
   for (const [part, x, y, z, r, dmg] of [
     ['core', 0, 0.15, 1, 0.48, 3], ['head', 0, 2.35, 1.35, 0.62, 2],
@@ -477,7 +512,7 @@ for (const phase of [1, 2, 3]) {
     assert.ok(!events.some(e => e.type === 'droneCharge'));
     const breath = events.find(e => e.type === 'dragonBreath');
     const mouth = point(d, 0, 2.15, 2);
-    for (const axis of ['x','y','z']) assert.equal(breath[axis], mouth[axis]);
+    for (const axis of ['x','y','z']) assert.ok(Math.abs(breath[axis] - mouth[axis]) < 1e-9);
     for (let i = 1; i < phase + 2; i++) {
       g.step(0.21);
       assert.equal(g.state.bolts.length, i);
