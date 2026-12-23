@@ -1,0 +1,313 @@
+import { Vector3, Quaternion } from 'three';
+import { createGame, hasTarget } from './core/game.js';
+import { createOrientation } from './core/orientation.js';
+import { createCamera } from './core/camera.js';
+import { createView } from './view/view.js';
+import { createAudio } from './audio.js';
+import { createUI } from './ui.js';
+
+const ui = createUI();
+const game = createGame();
+const { state } = game;
+const orientation = createOrientation();
+const cameraFeed = createCamera(document.getElementById('cam'));
+const BEST_KEY = 'ban-drone-ar.best';
+const FIRE_INTERVAL = 0.14;
+
+try {
+  const stored = Number(localStorage.getItem(BEST_KEY));
+  if (Number.isFinite(stored) && stored >= 0) state.best = Math.floor(stored);
+} catch { /* Storage can be disabled. */ }
+
+function boot() {
+  let view;
+  try {
+    view = createView(document.getElementById('gl'));
+  } catch {
+    ui.showScreen('error', {
+      title: 'Không thể mở đồ họa 3D',
+      message: 'Thiết bị hoặc trình duyệt chưa hỗ trợ đồ họa của trò chơi.',
+      canContinue: false,
+    });
+    return;
+  }
+  const audio = createAudio();
+  const direction = new Vector3(0, 0, -1);
+  const relative = new Vector3();
+  const inverse = new Quaternion();
+  const aimInfo = { onTarget: false, threats: [] };
+  const threatPool = [];
+  let firing = false;
+  let fireCooldown = 0;
+  let loading = false;
+  let wakeLock = null;
+  let wakePending = false;
+  let cameraAvailable = false;
+  let orientationNotice = false;
+  let previousTime = 0;
+  let toastTimeout = 0;
+  let dragId = null;
+  let dragX = 0, dragY = 0;
+
+  const toast = document.createElement('div');
+  toast.setAttribute('role', 'status');
+  toast.style.cssText = 'position:fixed;top:24%;left:50%;transform:translateX(-50%);max-width:85vw;padding:9px 14px;border-radius:8px;background:rgba(0,0,0,.85);color:white;font:600 14px system-ui;text-align:center;z-index:1000;pointer-events:none;display:none';
+  document.body.append(toast);
+
+  function notice(message, duration = 4200) {
+    clearTimeout(toastTimeout);
+    toast.textContent = message;
+    toast.style.display = 'block';
+    toastTimeout = setTimeout(() => { toast.style.display = 'none'; }, duration);
+  }
+
+  async function holdWakeLock() {
+    if (!navigator.wakeLock || wakePending || wakeLock || document.hidden || state.phase !== 'playing') return;
+    wakePending = true;
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      if (state.phase !== 'playing' || document.hidden) {
+        await lock.release();
+      } else {
+        wakeLock = lock;
+        lock.addEventListener('release', () => {
+          if (wakeLock === lock) wakeLock = null;
+        });
+      }
+    } catch { /* The device may decline a wake lock. */ }
+    finally { wakePending = false; }
+  }
+
+  function releaseWakeLock() {
+    const lock = wakeLock;
+    wakeLock = null;
+    if (lock) lock.release().catch(() => {});
+  }
+
+  function stopControls() {
+    firing = false;
+    game.setAiming(false);
+    fireCooldown = 0;
+    dragId = null;
+  }
+
+  function updateCamera(dt) {
+    const q = orientation.update(dt);
+    view.camera.quaternion.set(q.x, q.y, q.z, q.w);
+    inverse.copy(view.camera.quaternion).invert();
+    direction.set(0, 0, -1).applyQuaternion(view.camera.quaternion);
+  }
+
+  function eventPan(ev) {
+    if (!Number.isFinite(ev.x)) return 0;
+    relative.set(ev.x, ev.y, ev.z).applyQuaternion(inverse);
+    const length = relative.length();
+    return length ? Math.max(-1, Math.min(1, relative.x / length)) : 0;
+  }
+
+  function vibrate(ms) {
+    try { navigator.vibrate?.(ms); } catch { /* Optional hardware. */ }
+  }
+
+  function deliverEvents() {
+    for (const ev of game.drainEvents()) {
+      view.handleEvent(ev);
+      audio.handleEvent(ev, eventPan(ev));
+      if (ev.type === 'playerHit') {
+        ui.handleEvent({ ...ev, angle: Math.atan2(relative.x, -relative.z) });
+        vibrate(55);
+      } else {
+        ui.handleEvent(ev);
+      }
+      if (ev.type === 'shot' && ev.hit) vibrate(12);
+      if (ev.type === 'gameOver') {
+        toast.style.display = 'none';
+        stopControls();
+        releaseWakeLock();
+        try { localStorage.setItem(BEST_KEY, String(state.best)); } catch { /* Optional storage. */ }
+        ui.showScreen('over', {
+          score: ev.score, best: ev.best, newBest: ev.newBest, wave: state.wave,
+          kills: state.kills, accuracy: state.shots ? state.hits / state.shots : 0,
+        });
+      }
+    }
+  }
+
+  async function startMatch() {
+    if (loading) return;
+    loading = true;
+    stopControls();
+    // Both permission prompts and WebAudio unlock originate from the tap.
+    const permission = orientation.requestPermission();
+    audio.unlock();
+    ui.showScreen('loading');
+    const camera = cameraAvailable || cameraFeed.start();
+    try {
+      const results = await Promise.all([permission, camera]);
+      cameraAvailable = results[1];
+      view.reset();
+      game.start();
+      orientation.beginMatch();
+      orientationNotice = false;
+      updateCamera(0);
+      ui.showScreen('hud');
+      if (!cameraAvailable) notice('Không có camera. Trò chơi sẽ dùng nền tối.');
+      deliverEvents();
+      if (document.hidden) pause();
+      else holdWakeLock();
+    } finally {
+      loading = false;
+    }
+  }
+
+  function pause() {
+    if (state.phase !== 'playing') return;
+    game.pause();
+    toast.style.display = 'none';
+    stopControls();
+    releaseWakeLock();
+    ui.showScreen('paused');
+  }
+
+  function resume() {
+    if (state.phase !== 'paused' || document.hidden) return;
+    audio.unlock();
+    game.resume();
+    ui.showScreen('hud');
+    holdWakeLock();
+  }
+
+  function home() {
+    stopControls();
+    releaseWakeLock();
+    state.phase = 'menu';
+    state.drones.length = state.bolts.length = state.pickups.length = 0;
+    cameraFeed.stop();
+    cameraAvailable = false;
+    aimInfo.onTarget = false;
+    aimInfo.threats.length = 0;
+    view.camera.quaternion.identity();
+    view.reset();
+    ui.showScreen('menu');
+  }
+
+  function fireDown() {
+    if (state.phase !== 'playing' || firing) return;
+    firing = true;
+    if (fireCooldown <= 0) {
+      updateCamera(0);
+      game.fire(direction);
+      fireCooldown = FIRE_INTERVAL;
+      deliverEvents();
+    }
+  }
+
+  function fireUp() { firing = false; }
+  ui.on('start', startMatch);
+  ui.on('restart', startMatch);
+  ui.on('pause', pause);
+  ui.on('resume', resume);
+  ui.on('home', home);
+  ui.on('mute', value => audio.setMuted(value));
+  ui.on('fireDown', fireDown);
+  ui.on('fireUp', fireUp);
+  ui.on('aimDown', () => game.setAiming(true));
+  ui.on('aimUp', () => game.setAiming(false));
+  ui.on('reload', () => { game.reload(); deliverEvents(); });
+
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  window.addEventListener('blur', stopControls);
+  window.addEventListener('keydown', event => {
+    if (state.phase !== 'playing' || event.repeat) return;
+    if (event.code === 'Space') { event.preventDefault(); fireDown(); }
+    else if (event.code === 'KeyR') { game.reload(); deliverEvents(); }
+    else if (event.code === 'Escape') pause();
+  });
+  window.addEventListener('keyup', event => {
+    if (event.code === 'Space') { event.preventDefault(); fireUp(); }
+  });
+  window.addEventListener('contextmenu', event => {
+    if (state.phase === 'playing') event.preventDefault();
+  });
+  window.addEventListener('pointerdown', event => {
+    if (state.phase !== 'playing') return;
+    if (event.button === 2) game.setAiming(true);
+    if (event.pointerType !== 'mouse' && !event.target.closest?.('button, input, [role="button"]') && dragId === null) {
+      dragId = event.pointerId;
+      dragX = event.clientX;
+      dragY = event.clientY;
+    }
+  });
+  window.addEventListener('pointermove', event => {
+    if (state.phase !== 'playing') return;
+    if (event.pointerType === 'mouse' && !event.target.closest?.('button, input, [role="button"]')) {
+      orientation.drag(event.movementX, event.movementY);
+    } else if (event.pointerId === dragId) {
+      orientation.drag(event.clientX - dragX, event.clientY - dragY);
+      dragX = event.clientX;
+      dragY = event.clientY;
+    }
+  });
+  function endPointer(event) {
+    if (event.pointerId === dragId) dragId = null;
+    if (event.button === 2) game.setAiming(false);
+  }
+  window.addEventListener('pointerup', endPointer);
+  window.addEventListener('pointercancel', endPointer);
+
+  function resize() { view.resize(window.innerWidth, window.innerHeight); }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function updateAim() {
+    aimInfo.onTarget = state.phase === 'playing' && hasTarget(state, direction);
+    let count = 0;
+    const vertical = Math.tan(view.camera.fov * Math.PI / 360);
+    const horizontal = vertical * view.camera.aspect;
+    for (const drone of state.drones) {
+      if (drone.dead) continue;
+      relative.set(drone.x, drone.y, drone.z).applyQuaternion(inverse);
+      const depth = -relative.z;
+      if (depth > 0 && Math.abs(relative.x) <= depth * horizontal && Math.abs(relative.y) <= depth * vertical) continue;
+      const threat = threatPool[count] ?? (threatPool[count] = { angle: 0, urgent: false });
+      threat.angle = Math.atan2(relative.x / horizontal, relative.y / vertical);
+      threat.urgent = drone.charging > 0;
+      aimInfo.threats[count++] = threat;
+    }
+    aimInfo.threats.length = count;
+  }
+
+  function frame(now) {
+    const dt = previousTime ? Math.min(0.05, (now - previousTime) / 1000) : 0;
+    previousTime = now;
+    if (state.phase === 'playing') {
+      updateCamera(dt);
+      if (!orientationNotice && orientation.mode === 'manual') {
+        orientationNotice = true;
+        const help = matchMedia('(pointer: coarse)').matches
+          ? 'Chưa dùng được cảm biến xoay, hãy kéo ngón tay trên màn hình để ngắm.'
+          : 'Di chuột để ngắm, Space để bắn, R để nạp đạn.';
+        notice(cameraAvailable ? help : `Đang dùng nền tối. ${help}`, 6000);
+      }
+      fireCooldown -= dt;
+      if (firing && fireCooldown <= 0 && !state.reloading) {
+        game.fire(direction);
+        fireCooldown = Math.max(FIRE_INTERVAL - dt, fireCooldown + FIRE_INTERVAL);
+      } else if (fireCooldown < 0) fireCooldown = 0;
+      game.step(dt);
+      deliverEvents();
+      updateAim();
+    }
+    ui.update(state, aimInfo);
+    view.render(state, dt);
+    requestAnimationFrame(frame);
+  }
+
+  if (new URLSearchParams(location.search).get('debug') === '1') {
+    window.__game = { game, view, ui, look(yawRad, pitchRad) { orientation.look(yawRad, pitchRad); updateCamera(0); } };
+  }
+  ui.showScreen('menu');
+  requestAnimationFrame(frame);
+}
+
+boot();
