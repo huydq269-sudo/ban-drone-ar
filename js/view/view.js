@@ -92,7 +92,7 @@ export function createView(canvas) {
   function handleEvent(ev) {
     if (!ev?.type) return; const co = Number.isFinite(ev.x); longThan.handleEvent(ev); quai.handleEvent(ev);
     switch (ev.type) {
-      case 'shot': gun.triggerShot(ev); if (co) { gun.getMuzzleWorldPosition(_nong); fx.spawnTracer(_nong, ev.x, ev.y, ev.z, Boolean(ev.hit)); for (const [x, y, z] of ev.vien ?? []) fx.spawnTracer(_nong, x, y, z, false); } break;
+      case 'shot': gun.triggerShot(ev); if (co) { gun.getMuzzleWorldPosition(_nong); fx.spawnTracer(_nong, ev.x, ev.y, ev.z, Boolean(ev.hit), ev.sung === 'phao'); for (const [x, y, z] of ev.vien ?? []) fx.spawnTracer(_nong, x, y, z, false); } break;
       case 'no': if (co) fx.spawnNo(ev.x, ev.y, ev.z, ev.tam); break;
       case 'banShot': if (co) dongDoi.ban(ev.x, ev.y, ev.z); break;
       case 'empty': gun.triggerEmpty(); break;

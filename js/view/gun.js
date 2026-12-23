@@ -34,7 +34,7 @@ const SUNG_HOP_LE = { truong: true, hoacai: true, may: true, phao: true };
 const THONG_SO_BAN = {
   truong: { giat: 1.0, chopW: 0.40, chopH: 0.40, quang: 0.30, mau: 0xff7a1e, tim: false, khoi: 1.0, vo: true, voScale: 1.0, voY: 1.0, voHot: 0xffe48a, voCool: 0xd69f38 },
   hoacai: { giat: 1.6, chopW: 0.64, chopH: 0.40, quang: 0.46, mau: 0xff6210, tim: false, khoi: 1.35, vo: true, voScale: 1.42, voY: 1.05, voHot: 0xff3b28, voCool: 0xb8100c },
-  may: { giat: 0.5, chopW: 0.26, chopH: 0.26, quang: 0.19, mau: 0xffba32, tim: false, khoi: 0.75, vo: true, voScale: 0.72, voY: 0.72, voHot: 0xffe48a, voCool: 0xd69f38 },
+  may: { giat: 0.5, chopW: 0.26, chopH: 0.26, quang: 0.19, mau: 0xffba32, tim: false, khoi: 0.75, vo: true, voScale: 0.72, voY: 0.72, voHot: 0xffe48a, voCool: 0xd69f38, sang: 0.07 },
   phao: { giat: 2.0, chopW: 0.60, chopH: 0.60, quang: 0.48, mau: 0xaa44ff, tim: true, khoi: 1.45, vo: false, voScale: 1.0, voY: 1.0, voHot: 0xffffff, voCool: 0xffffff },
 };
 const DOI_HA = 0.12;
@@ -375,7 +375,7 @@ export function createGun(kit, onCue) {
     const rung = Math.sin(time * 46) * dau;
 
     g.position.set(
-      mix(p[0] + lechX + bo.ngam[0] * ngam + lacX, n[0] + lechX * 0.4, w),
+      mix(p[0] + lechX + bo.ngam[0] * ngam + lacX, n[0] + lechX * 0.4, w) + (THONG_SO_BAN[sungHienThi].sang ?? 0), // nong sung may dai, dich sang phai cho dau nong nam gan duoi tam
       mix(p[1] + bo.ngam[1] * ngam + lacY - khung * 0.012, n[1], w) - dau * 0.02 + doiY,
       mix(p[2], n[2], w) + khung * 0.03 + doiZ
     );

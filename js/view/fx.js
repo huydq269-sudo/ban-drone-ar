@@ -11,11 +11,11 @@ export function createFXManager(scene, kit) {
   const hang = (geo, mat, max) => { const x = new THREE.InstancedMesh(geo, mat, max); x.instanceMatrix.setUsage(THREE.DynamicDrawUsage); x.frustumCulled = false; x.setColorAt(0, _c.set(0xffffff)); x.count = 0; x.visible = false; scene.add(x); return x; };
   const chot = (x, n) => { x.count = n; x.visible = n > 0; if (n) { x.instanceMatrix.needsUpdate = true; x.instanceColor.needsUpdate = true; } };
 
-  // ---- Tia dan 2 lop ro net tu nong toi dich: lop cam dam + loi trang vang ----
+  // ---- Vet dan 2 lop: vo cam mo + loi trang vang ----
   const ong = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true); ong.rotateX(Math.PI * 0.5);
-  const tiaPlasma = Array.from({ length: 5 }, () => {
+  const tiaPlasma = Array.from({ length: 8 }, () => {
     const g = new THREE.Group();
-    const lop = [[0xd94a0c, 0.82, 0.054, false], [0xfff8dc, 0.98, 0.024, true]].map(([color, mo, r, c]) => {
+    const lop = [[0xff6a10, 0.85, 0.021, false], [0xfff8dc, 1, 0.01, true]].map(([color, mo, r, c]) => {
       const m = new THREE.Mesh(ong, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: mo, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blending: c ? THREE.AdditiveBlending : THREE.NormalBlending }));
       m.material.forceSinglePass = true;
       m.userData = { mo, r };
@@ -25,26 +25,36 @@ export function createFXManager(scene, kit) {
     });
     g.visible = false;
     scene.add(g);
-    return { g, lop, tuoi: 9, het: 0.10, dai: 1, to: 1 };
+    return { g, lop, a: new THREE.Vector3(), b: new THREE.Vector3(), tuoi: 9, het: 0.07, to: 1 };
   });
   let iTia = 0;
-  function spawnTracer(tu, x, y, z, trung) {
+  /**
+   * Vien dan ve thanh vet manh lao toi dich, bat dau tu ngoai 2,2 m va ep sat duong ngam.
+   * Dung keo vet lien tu dau nong: nong nam lech ben duoi tam, vet se thanh mot vach cheo to, nhin gia.
+   */
+  function spawnTracer(tu, x, y, z, trung, tim = false) {
     _b.set(x, y, z);
-    _d.subVectors(_b, tu);
-    const tong = _d.length();
-    if (tong < 0.25) return;
-    _d.multiplyScalar(1 / tong);
-    const lech = Math.min(0.18, tong * 0.12);
-    _a.copy(tu).addScaledVector(_d, lech);
-    const dai = tong - lech;
+    let xa = _b.length();
+    if (xa < 0.8) return;
+    if (xa > 10) _b.multiplyScalar(10 / xa), xa = 10; // phat truot bay 60 m: ve toi 10 m la da nam ngay tam
+    _d.copy(_b).multiplyScalar(1 / xa);
+    const nong = tu.dot(_d), gan = Math.min(2.2, xa * 0.4), con = 1 - Math.min(1, Math.max(0, (gan - nong) / Math.max(0.1, xa - nong)));
     const t = tiaPlasma[iTia = (iTia + 1) % tiaPlasma.length];
-    t.g.position.addVectors(_a, _b).multiplyScalar(0.5);
-    t.g.lookAt(_b);
+    t.a.copy(tu).addScaledVector(_d, -nong).multiplyScalar(con * 0.5).addScaledVector(_d, gan);
+    t.b.copy(_b);
     t.g.visible = true;
     t.tuoi = 0;
-    t.het = trung ? 0.10 : 0.08;
-    t.dai = dai;
-    t.to = trung ? 1.2 : 1.0;
+    t.het = trung ? 0.075 : 0.065;
+    t.to = tim ? 2 : 1;
+    t.lop[0].material.color.setHex(tim ? 0x8a3dff : 0xff6a10);
+    datTia(t, 0);
+  }
+  function datTia(t, u) {
+    const dau = Math.min(1, 0.4 + u * 1.2), duoi = Math.min(0.9, u * 0.7);
+    t.g.position.lerpVectors(t.a, t.b, (dau + duoi) / 2);
+    t.g.lookAt(t.b);
+    const dai = t.a.distanceTo(t.b) * (dau - duoi), mo = 1 - u * u;
+    for (const m of t.lop) { const r = m.userData.r * t.to; m.scale.set(r, r, dai); m.material.opacity = m.userData.mo * mo; }
   }
 
   // ---- Dan dich: loi nong co duoi, quang do quay ve nguoi choi ----
@@ -227,7 +237,7 @@ export function createFXManager(scene, kit) {
 
   function update(dt) {
     for (const h of hen) if (h.con > 0 && (h.con -= dt) <= 0) { chopNo(h.x, h.y, h.z, 4.2, 0.3, MAU.boss); vongXung(h.x, h.y, h.z, 7, 0.5, '#ffb070'); banLua(h.x, h.y, h.z, 20, 7, MAU.boss, 1.5); vangManh(h.x, h.y, h.z, 8, 6, 2); }
-    for (const t of tiaPlasma) { if (!t.g.visible) continue; t.tuoi += dt; const k = 1 - t.tuoi / t.het; if (k <= 0) { t.g.visible = false; continue; } for (const m of t.lop) { const r = m.userData.r * t.to * (0.35 + 0.65 * k); m.scale.set(r, r, t.dai); m.material.opacity = m.userData.mo * k; } }
+    for (const t of tiaPlasma) { if (!t.g.visible) continue; t.tuoi += dt; const u = t.tuoi / t.het; if (u >= 1) { t.g.visible = false; continue; } datTia(t, u); }
     const can = Math.exp(-3.2 * dt); let n = 0;
     for (const s of lua) { if ((s.tuoi += dt) >= s.het) continue; s.v.multiplyScalar(can); s.v.y -= 6 * dt; s.p.addScaledVector(s.v, dt); const k = (1 - s.tuoi / s.het) * satMat(s.p), toc = s.v.length(); if (k <= 0) continue; _q.setFromUnitVectors(_z, _d.copy(s.v).multiplyScalar(1 / (toc || 1))); luaMesh.setMatrixAt(n, _m.compose(s.p, _q, _s.set((s.to * k + 0.1) * satMat(s.p), (s.to * k + 0.1) * satMat(s.p), s.to * (0.35 + toc * 0.26) * (0.3 + 0.7 * k)))); luaMesh.setColorAt(n++, s.mau); }
     chot(luaMesh, n); n = 0;
