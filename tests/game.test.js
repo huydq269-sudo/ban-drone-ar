@@ -116,8 +116,8 @@ test('a simple aiming bot clears the ground monsters of waves 1 and 2 and meets 
   assert.equal(game.state.wave, 3);
   assert.equal(game.state.phase, 'playing');
   assert.deepEqual(history.filter(ev => ev.type === 'waveClear').map(ev => ev.wave), [1, 2]);
-  assert.equal(history.filter(ev => ev.type === 'quaiLen').length, 30 + 50);
-  assert.equal(game.state.kills, 30 + 50 + 3 + 4);
+  assert.equal(history.filter(ev => ev.type === 'quaiLen').length, 18 + 28);
+  assert.equal(game.state.kills, 18 + 28 + 3 + 4);
   assert.ok(game.state.drones.some(e => e.type === 'dragon'));
   assert.ok(maxChargers <= 2);
 });
@@ -129,6 +129,7 @@ test('ground monsters stay on the floor, run up and bite one at a time', () => {
   const seen = new Set();
   for (let i = 0; i < 1200 && game.state.phase === 'playing'; i++) {
     game.state.hp = 100;
+    if (i === 600) game.state.drones.splice(0); // don lop dau de con rua (thu bay trong hang) kip ra
     game.step(0.05);
     const ground = game.state.drones.filter(e => laQuai(e.type));
     most = Math.max(most, ground.length);
@@ -142,7 +143,7 @@ test('ground monsters stay on the floor, run up and bite one at a time', () => {
     }
     bites += game.drainEvents().filter(ev => ev.type === 'quaiCan').length;
   }
-  assert.equal(most, 11);
+  assert.equal(most, 6);
   assert.deepEqual([...seen].sort(), ['bo', 'coc', 'nhen', 'rua']);
   assert.ok(near > 50 && bites > 5, near + ' va ' + bites);
 });

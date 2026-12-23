@@ -38,9 +38,9 @@ const HOI_HA_QUAI = 3;       // ha mot quai dat hoi lai chung nay mau
 
 /** bay: drone tren troi. dat: tong so quai dat, cungLuc: nhieu nhat bao nhieu con mot luc, nhip: giay giua hai con, goc: do lech trai phai */
 const BAN = {
-  1: { bay: ['scout', 'scout', 'scout'], dat: 30, cungLuc: 8, nhip: 0.75, goc: 34, loai: ['bo', 'bo', 'coc', 'bo'] },
-  2: { bay: ['scout', 'gunner', 'scout', 'tank'], dat: 50, cungLuc: 11, nhip: 0.65, goc: 55, loai: ['bo', 'nhen', 'bo', 'coc', 'bo', 'nhen', 'rua'] },
-  3: { bay: [], dat: Infinity, cungLuc: 5, nhip: 1.5, goc: 42, loai: ['bo', 'coc', 'bo', 'nhen'] },
+  1: { bay: ['scout', 'scout', 'scout'], dat: 18, cungLuc: 4, nhip: 1.3, goc: 34, loai: ['bo', 'bo', 'coc', 'bo'] },
+  2: { bay: ['scout', 'gunner', 'scout', 'tank'], dat: 28, cungLuc: 6, nhip: 1.1, goc: 55, loai: ['bo', 'nhen', 'bo', 'coc', 'bo', 'nhen', 'rua'] },
+  3: { bay: [], dat: Infinity, cungLuc: 3, nhip: 2.4, goc: 42, loai: ['bo', 'coc', 'bo', 'nhen'] },
 };
 
 const TYPES = {
