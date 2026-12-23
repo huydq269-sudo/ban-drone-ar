@@ -133,6 +133,31 @@ function boot() {
     }
   }
 
+  // Camera bận hoặc chưa được cho phép: sau 5 s hiện nút để vào trận trước, hình camera hiện sau.
+  const skipButton = document.createElement('button');
+  skipButton.type = 'button';
+  skipButton.id = 'btn-skip-camera';
+  skipButton.className = 'btn-primary';
+  skipButton.textContent = 'VÀO CHƠI LUÔN';
+  skipButton.style.display = 'none'; // .btn-primary đặt display nên thuộc tính hidden không ăn
+  document.querySelector('#screen-loading .modal-panel')?.append(skipButton);
+
+  function cameraOrSkip(camera) {
+    return new Promise(resolve => {
+      const timer = setTimeout(() => { skipButton.style.display = ''; }, 5000);
+      const finish = value => {
+        clearTimeout(timer);
+        skipButton.style.display = 'none'; // .btn-primary đặt display nên thuộc tính hidden không ăn
+        resolve(value);
+      };
+      skipButton.onclick = () => finish(false);
+      Promise.resolve(camera).then(value => {
+        cameraAvailable = value;
+        finish(value);
+      });
+    });
+  }
+
   async function startMatch() {
     if (loading) return;
     loading = true;
@@ -143,7 +168,7 @@ function boot() {
     ui.showScreen('loading');
     const camera = cameraAvailable || cameraFeed.start();
     try {
-      const results = await Promise.all([permission, camera]);
+      const results = await Promise.all([permission, cameraOrSkip(camera)]);
       cameraAvailable = results[1];
       view.reset();
       game.start();

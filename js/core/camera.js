@@ -27,10 +27,16 @@ export function createCamera(video) {
       }
       stream = incoming;
       video.srcObject = stream;
-      await video.play();
-      if (request !== generation) return false;
-      video.style.visibility = 'visible';
-      return true;
+      // Máy yếu có lúc mất vài giây mới có hình: chờ tối đa 1,2 s rồi vào trận, hình hiện sau.
+      const playing = video.play().then(() => {
+        if (request === generation) video.style.visibility = 'visible';
+        return request === generation;
+      });
+      playing.catch(() => { if (request === generation) stop(); });
+      return await Promise.race([
+        playing,
+        new Promise(resolve => setTimeout(() => resolve(request === generation), 1200)),
+      ]);
     } catch {
       if (request === generation) stop();
       return false;
