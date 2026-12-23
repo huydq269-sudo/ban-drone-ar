@@ -14,11 +14,11 @@ export const BAN_CUOI = 3;   // rong ra o ban 3, ha rong la thang
 export const SAN = -1.25;    // mat dat so voi mat nguoi choi, met
 const TAM_NO = 2;            // ban kinh no cua dai bac, met
 
-/** Kho sung. bang: so vien, nhip: giay giua hai phat, nap: giay thay dan, sat: mau moi vien, tia: so vien moi phat, toa: do lech toi da (do), rong: phan cho trung rong tay con lai (bo trong la 1) */
+/** Kho sung. bang: so vien, nhip: giay giua hai phat, nap: giay thay dan, sat: mau moi vien, tia: so vien moi phat, toa: do lech toi da (do) */
 export const SUNG = Object.freeze({
   truong: { ten: 'SÚNG TRƯỜNG', ta: 'Bắn xa, bắn chuẩn', bang: MAG_SIZE, nhip: 0.14, nap: RELOAD_SECONDS, sat: 1, tia: 1, toa: 0 },
   hoacai: { ten: 'HOA CẢI', ta: 'Một phát trúng cả đàn', bang: 8, nhip: 0.55, nap: 1.35, sat: 1, tia: 7, toa: 4.2 },
-  may: { ten: 'SÚNG MÁY', ta: 'Giữ nút, bắn liên tục', bang: 50, nhip: 0.085, nap: 2, sat: 1, tia: 1, toa: 0.4, rong: 0.3 },
+  may: { ten: 'SÚNG MÁY', ta: 'Giữ nút, bắn liên tục', bang: 50, nhip: 0.085, nap: 2, sat: 1, tia: 1, toa: 1.2 },
   phao: { ten: 'ĐẠI BÁC', ta: 'Nổ tung cả bầy', bang: 5, nhip: 0.85, nap: 1.6, sat: 6, tia: 1, toa: 0, no: 3 },
 });
 export const KHO_SUNG = Object.freeze(Object.keys(SUNG));
@@ -91,10 +91,10 @@ function dragonDistance(dir, d, result) {
   return best;
 }
 
-function hitDistance(dir, target, { aiming, sung }) {
+function hitDistance(dir, target, aiming) {
   const projection = dir.x * target.x + dir.y * target.y + dir.z * target.z;
   if (projection <= 0 || target.dead) return Infinity;
-  const radius = target.radius + projection * (aiming ? 0.008 : 0.018) * (laQuai(target.type) ? 2.5 : 1) * (SUNG[sung]?.rong ?? 1); // quai con nho, cho trung rong tay hon; sung may ban day nen phai cham than moi trung
+  const radius = target.radius + projection * (aiming ? 0.008 : 0.018) * (laQuai(target.type) ? 2.5 : 1); // quai con nho, cho trung rong tay hon
   const offsetSq = target.x ** 2 + target.y ** 2 + target.z ** 2 - projection ** 2;
   if (offsetSq > radius ** 2) return Infinity;
   const distance = Math.max(0, projection - Math.sqrt(Math.max(0, radius ** 2 - offsetSq)));
@@ -105,11 +105,11 @@ function hitDistance(dir, target, { aiming, sung }) {
 export function findHit(state, dir, impact = {}) {
   let nearest = Infinity, hit = null;
   for (const drone of state.drones) {
-    const distance = drone.type === 'dragon' ? dragonDistance(dir, drone, impact) : hitDistance(dir, drone, state);
+    const distance = drone.type === 'dragon' ? dragonDistance(dir, drone, impact) : hitDistance(dir, drone, state.aiming);
     if (distance < nearest) { nearest = distance; hit = drone; }
   }
   for (const bolt of state.bolts) {
-    const distance = hitDistance(dir, bolt, state);
+    const distance = hitDistance(dir, bolt, state.aiming);
     if (distance < nearest) { nearest = distance; hit = bolt; }
   }
   impact.hit = hit;
@@ -146,10 +146,10 @@ export function tinhPhat(state, dir, lan = state.shots) {
 export function hasTarget(state, dir) {
   for (let i = 0; i < state.drones.length; i++) {
     const d = state.drones[i];
-    if ((d.type === 'dragon' ? dragonDistance(dir, d) : hitDistance(dir, d, state)) < Infinity) return true;
+    if ((d.type === 'dragon' ? dragonDistance(dir, d) : hitDistance(dir, d, state.aiming)) < Infinity) return true;
   }
   for (let i = 0; i < state.bolts.length; i++) {
-    if (hitDistance(dir, state.bolts[i], state) < Infinity) return true;
+    if (hitDistance(dir, state.bolts[i], state.aiming) < Infinity) return true;
   }
   return false;
 }

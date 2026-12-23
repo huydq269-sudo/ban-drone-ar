@@ -662,19 +662,3 @@ test('main routes start and restart, guards storage, pans and vibrates on dragon
     assert.equal(over?.won, true);
   }
 });
-
-test('machine gun only hits when the crosshair is on the monster, other guns stay generous', () => {
-  const at = (sung, off) => {
-    const g = createGame({ rng: seeded() });
-    g.start({ wave: 2 });
-    if (sung !== 'truong') assert.equal(g.doiSung(sung), true);
-    g.state.drones.splice(0, Infinity, placed('bo', 0, -1, -8, 1));
-    const l = Math.hypot(off, 1, 8), dir = { x: off / l, y: -1 / l, z: -8 / l };
-    const seen = hasTarget(g.state, dir);
-    g.fire(dir);
-    return [seen, g.state.kills];
-  };
-  assert.deepEqual(at('may', 0), [true, 1]);
-  assert.deepEqual(at('may', 0.45), [false, 0]);
-  assert.deepEqual(at('truong', 0.45), [true, 1]);
-});
