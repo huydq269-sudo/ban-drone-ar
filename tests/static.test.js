@@ -6,6 +6,8 @@ import path from 'node:path';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const svgNamespace = 'http://www.w3.org/2000/svg';
+// Che do hai may: chi js/net/phong.js duoc goi dung may chu ghep phong nay, ngoai ra khong noi nao khac.
+const matchmaker = { file: 'js/net/phong.js', address: 'wss://0.peerjs.com/peerjs?key=peerjs&version=1.5.4' };
 
 function sourceFiles(directory, extension) {
   return readdirSync(path.join(root, directory), { withFileTypes: true }).flatMap(entry => {
@@ -100,7 +102,12 @@ function checkModuleImports(file, source, imports) {
 }
 
 function checkCssReferences(file, source) {
-  for (const match of source.matchAll(/\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi)) {
+  // JS assets: new URL('x', import.meta.url) resolves against the module's own folder, not a CSS url().
+  source = source.replace(/\bnew URL\(\s*(["'])([^"']+)\1\s*,\s*import\.meta\.url\s*\)/g, (_, __, reference) => {
+    checkReference(file, reference);
+    return '';
+  });
+  for (const match of source.matchAll(/(?<!new )\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi)) {
     checkReference(file, match[1] ?? match[2] ?? match[3], true);
   }
   // CSS also allows @import "file.css" without url().
@@ -120,6 +127,7 @@ function checkNetworkAddresses(file, source) {
   const addresses = /\b(?:https?|wss?|ftp):\/\/[^\s"'`<>)]+|["'`(]\s*(\/\/[^\s"'`<>)]+)/gi;
   for (const [match, protocolRelative] of source.matchAll(addresses)) {
     const address = protocolRelative ?? match;
+    if (file === matchmaker.file && address.startsWith(matchmaker.address)) continue;
     assert.equal(address, svgNamespace, `${file}: external network address ${address}`);
   }
 }
@@ -185,6 +193,8 @@ test('negative controls reject root-relative, wrong-case and missing paths', () 
 test('negative controls reject missing IDs and external addresses', () => {
   assert.throws(() => checkPageIds('<div id="present"></div>', [['js/ui.js', 'document.querySelector("#absent .panel")']]), /missing page id #absent/);
   assert.doesNotThrow(() => checkPageIds('<div id="present"></div>', [['js/main.js', 'el.id = "created"; document.getElementById("created");']]));
+  assert.throws(() => checkNetworkAddresses('js/net/phong.js', 'fetch("https://example.com/data")'), /external network address/);
+  assert.throws(() => checkNetworkAddresses('js/main.js', `new WebSocket('${matchmaker.address}')`), /external network address/);
   assert.throws(() => checkNetworkAddresses('js/main.js', 'fetch("https://example.com/data")'), /external network address/);
   assert.throws(() => checkNetworkAddresses('js/main.js', 'fetch("//example.com/data")'), /external network address/);
   assert.doesNotThrow(() => checkNetworkAddresses('js/ui.js', `const NS = '${svgNamespace}';`));

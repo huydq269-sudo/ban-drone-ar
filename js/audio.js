@@ -1159,6 +1159,588 @@ function synthExplosion(sr) {
   return finalizeStereo(L, R, sampleRate, 0.90, 75);
 }
 
+// ============================================================================
+// 4B. TONG HOP TIENG RONG CO KHI & KHUC THANG TRAN (du dai 300-2500 Hz cho loa dien thoai)
+// ============================================================================
+
+function synthDragonRoar(sr) {
+  // Tieng gam tram kim loai 1.6 giay + nen rung khi rong xuat hien (waveStart dragon:true)
+  const sampleRate = sanitizeSr(sr);
+  const durSec = 1.60;
+  const len = Math.max(512, Math.round(durSec * sampleRate));
+  const L = new Float32Array(len);
+  const R = new Float32Array(len);
+  const rng = mulberry32(makeSeed(810, 1, 301));
+  const srNorm = Math.sqrt(sampleRate / 44100);
+
+  const f1L = createBiquad('bandpass', sampleRate, 460, 2.2);
+  const f1R = createBiquad('bandpass', sampleRate, 480, 2.2);
+  const f2L = createBiquad('bandpass', sampleRate, 1180, 2.5);
+  const f2R = createBiquad('bandpass', sampleRate, 1230, 2.5);
+  const f3L = createBiquad('bandpass', sampleRate, 1980, 2.8);
+  const f3R = createBiquad('bandpass', sampleRate, 2050, 2.8);
+  const brHp = createBiquad('highpass', sampleRate, 340, 0.7071);
+  const brLp = createBiquad('lowpass', sampleRate, 2350, 0.7071);
+
+  let phSub = 0, ph1 = 0, ph2 = 0, phGrowl = 0;
+
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    const u = t / durSec;
+
+    if ((i & 15) === 0) {
+      const sweep = Math.sin(Math.min(1, u * 1.35) * Math.PI);
+      setBiquad(f1L, 380 + sweep * 260, 2.1);
+      setBiquad(f1R, 398 + sweep * 265, 2.1);
+      setBiquad(f2L, 860 + sweep * 560, 2.4);
+      setBiquad(f2R, 905 + sweep * 570, 2.4);
+      setBiquad(f3L, 1480 + sweep * 780, 2.6);
+      setBiquad(f3R, 1540 + sweep * 790, 2.6);
+    }
+
+    const atk = Math.min(1, t / 0.14);
+    const rel = u > 0.62 ? Math.exp(-(u - 0.62) / 0.24) : 1;
+    const env = atk * rel;
+
+    // Nen rung tram + rung thanh quan kim loai (18..26 Hz)
+    const subHz = 56 - 14 * u;
+    phSub += (TWO_PI * subHz) / sampleRate;
+    phGrowl += (TWO_PI * (22 + 5 * Math.sin(t * 4.5))) / sampleRate;
+    const am = 0.62 + 0.38 * Math.sin(phGrowl);
+    const sub = softClip(Math.sin(phSub) * 0.85 + Math.sin(phSub * 2) * 0.55 + Math.sin(phSub * 3) * 0.35, 1.8, 0.12) * 0.42 * env;
+
+    // Nguon giong kim loai co hoa am day 300-2500 Hz
+    const pitch = u < 0.22 ? 84 + (u / 0.22) * 44 : 128 - ((u - 0.22) / 0.78) * 64;
+    ph1 += (TWO_PI * pitch) / sampleRate;
+    ph2 += (TWO_PI * pitch * 1.016) / sampleRate;
+    const saw1 = 2 * ((ph1 / TWO_PI) % 1) - 1;
+    const saw2 = 2 * ((ph2 / TWO_PI) % 1) - 1;
+    const voice = softClip((saw1 + saw2) * 0.75 * am, 2.4, 0.15);
+
+    const nM = randGauss(rng) * srNorm;
+    const breath = stepBiquad(brLp, stepBiquad(brHp, nM)) * 0.75 * am;
+    const excL = voice + breath + randGauss(rng) * srNorm * 0.12;
+    const excR = voice + breath + randGauss(rng) * srNorm * 0.12;
+
+    const formL = stepBiquad(f1L, excL) * 1.55 + stepBiquad(f2L, excL) * 1.35 + stepBiquad(f3L, excL) * 0.85;
+    const formR = stepBiquad(f1R, excR) * 1.55 + stepBiquad(f2R, excR) * 1.35 + stepBiquad(f3R, excR) * 0.85;
+
+    L[i] += sub + softClip(formL * env, 1.5, 0.06) * 0.82;
+    R[i] += sub + softClip(formR * env, 1.5, 0.06) * 0.82;
+  }
+
+  // Cu khop giap nang va dap khi rong ha canh gam
+  addImpactCluster(L, R, sampleRate, rng, {
+    timeMs: 42, amp: 0.46, pan: 0,
+    modes: [{ f: 420, tauMs: 8.0, w: 1.0 }, { f: 980, tauMs: 6.5, w: 0.8 }, { f: 1860, tauMs: 5.0, w: 0.6 }],
+    modeRatio: 0.26, noiseHz: 1150, noiseQ: 1.0, noiseDurMs: 3.6, noiseAmp: 1.0,
+    bodyF0: 190, bodyF1: 68, bodyTauMs: 22, bodyAmp: 0.72,
+  });
+
+  return finalizeStereo(L, R, sampleRate, 0.78, 120);
+}
+
+function synthDragonCharge(sr) {
+  // Hit hoi + lo phan luc gong nang luong len trong 2.0 giay (dragonCharge)
+  const sampleRate = sanitizeSr(sr);
+  const durSec = 2.00;
+  const len = Math.max(512, Math.round(durSec * sampleRate));
+  const L = new Float32Array(len);
+  const R = new Float32Array(len);
+  const rng = mulberry32(makeSeed(820, 2, 302));
+  const srNorm = Math.sqrt(sampleRate / 44100);
+
+  const sucL = createBiquad('bandpass', sampleRate, 360, 1.6);
+  const sucR = createBiquad('bandpass', sampleRate, 385, 1.6);
+  const hissHp = createBiquad('highpass', sampleRate, 1200, 0.7071);
+  const hissLp = createBiquad('lowpass', sampleRate, 3400, 0.7071);
+
+  let phA = 0, phB = 0, phC = 0, phMod = 0;
+
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    const u = t / durSec;
+    const rise = u * u;
+
+    if ((i & 15) === 0) {
+      const fSuc = 320 + 1850 * Math.pow(u, 1.45);
+      setBiquad(sucL, fSuc, 1.55);
+      setBiquad(sucR, fSuc * 1.05, 1.55);
+    }
+
+    const fadeEnd = u > 0.94 ? (1 - u) / 0.06 : 1;
+    const env = Math.min(1, t / 0.12) * (0.24 + 0.76 * Math.pow(u, 1.25)) * fadeEnd;
+
+    // Tua-bin / lo phan luc tang toc 190 -> 980 Hz + hoa am 380 -> 1960 Hz (ro tren loa dien thoai)
+    const fCore = 190 + 790 * Math.pow(u, 1.55);
+    phA += (TWO_PI * fCore) / sampleRate;
+    phB += (TWO_PI * fCore * 1.5) / sampleRate;
+    phC += (TWO_PI * fCore * 2.01) / sampleRate;
+    phMod += (TWO_PI * (12 + 20 * u)) / sampleRate;
+    const pulse = 0.76 + 0.24 * Math.sin(phMod);
+
+    const turbine = softClip(
+      (Math.sin(phA) * 0.65 + Math.sin(phB) * 0.42 + Math.sin(phC) * 0.35 + Math.sin(phA * 0.5) * 0.45) * pulse,
+      1.65, 0.08
+    ) * 0.58 * env;
+
+    // Tieng hit khi nguoc vao hong (320 -> 2150 Hz)
+    const nM = randGauss(rng) * srNorm;
+    const nL = nM * 0.55 + randGauss(rng) * srNorm * 0.83;
+    const nR = nM * 0.55 + randGauss(rng) * srNorm * 0.83;
+    const inL = stepBiquad(sucL, nL) * 1.65 * (0.35 + 0.65 * rise);
+    const inR = stepBiquad(sucR, nR) * 1.65 * (0.35 + 0.65 * rise);
+    const hiss = stepBiquad(hissLp, stepBiquad(hissHp, nM)) * 0.36 * rise;
+
+    L[i] += turbine + (inL + hiss) * env * 0.68;
+    R[i] += turbine + (inR + hiss) * env * 0.68;
+  }
+
+  // Khop ham mo chuan bi phun o dau va gan dinh
+  addImpactCluster(L, R, sampleRate, rng, {
+    timeMs: 110, amp: 0.32, pan: 0,
+    modes: [{ f: 920, tauMs: 6.0, w: 0.9 }, { f: 1940, tauMs: 4.8, w: 0.8 }],
+    modeRatio: 0.24, noiseHz: 1850, noiseQ: 1.4, noiseDurMs: 2.4, noiseAmp: 1.0,
+  });
+  addImpactCluster(L, R, sampleRate, rng, {
+    timeMs: 1680, amp: 0.55, pan: 0,
+    modes: [{ f: 680, tauMs: 7.0, w: 0.9 }, { f: 1620, tauMs: 5.5, w: 1.0 }, { f: 2420, tauMs: 4.0, w: 0.7 }],
+    modeRatio: 0.26, noiseHz: 2100, noiseQ: 1.3, noiseDurMs: 3.0, noiseAmp: 1.0,
+    bodyF0: 260, bodyF1: 110, bodyTauMs: 14, bodyAmp: 0.55,
+  });
+
+  return finalizeStereo(L, R, sampleRate, 0.74, 80);
+}
+
+function synthDragonBreath(sr) {
+  // Phun lua plasma ao 0.82 giay (dragonBreath)
+  const sampleRate = sanitizeSr(sr);
+  const durSec = 0.82;
+  const len = Math.max(512, Math.round(durSec * sampleRate));
+  const L = new Float32Array(len);
+  const R = new Float32Array(len);
+  const rng = mulberry32(makeSeed(830, 3, 303));
+  const srNorm = Math.sqrt(sampleRate / 44100);
+
+  const fireMidL = createBiquad('bandpass', sampleRate, 720, 0.9);
+  const fireMidR = createBiquad('bandpass', sampleRate, 760, 0.9);
+  const fireHiL = createBiquad('bandpass', sampleRate, 1750, 1.1);
+  const fireHiR = createBiquad('bandpass', sampleRate, 1840, 1.1);
+  const ignHp = createBiquad('highpass', sampleRate, 900, 0.7071);
+
+  let phIgn = 0, phScream = 0, phFlut = 0;
+
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    const u = t / durSec;
+
+    if ((i & 15) === 0) {
+      const midF = 440 + 620 * Math.exp(-t / 0.28);
+      const hiF = 1150 + 1350 * Math.exp(-t / 0.24);
+      setBiquad(fireMidL, midF, 0.85);
+      setBiquad(fireMidR, midF * 1.06, 0.85);
+      setBiquad(fireHiL, hiF, 1.05);
+      setBiquad(fireHiR, hiF * 1.05, 1.05);
+    }
+
+    const atk = Math.min(1, t / 0.014);
+    const tail = u > 0.58 ? Math.exp(-(u - 0.58) / 0.22) : 1;
+    const env = atk * tail;
+
+    // 1. Bat lua dau ("BUNG!")
+    const fIgn = 52 + 145 * Math.exp(-t / 0.025);
+    phIgn += (TWO_PI * fIgn) / sampleRate;
+    const ign = softClip(Math.sin(phIgn) * Math.exp(-t / 0.065), 1.8, 0.14) * 0.62;
+    const snap = stepBiquad(ignHp, randGauss(rng) * srNorm) * Math.exp(-t / 0.018) * 0.52;
+
+    // 2. Luong lua ao ao co song lua rung (24..34 Hz) & crackle
+    phFlut += (TWO_PI * (26 + 9 * Math.sin(t * 17))) / sampleRate;
+    const flut = 0.74 + 0.26 * Math.sin(phFlut);
+    const nM = randGauss(rng) * srNorm;
+    const nL = nM * 0.42 + randGauss(rng) * srNorm * 0.91;
+    const nR = nM * 0.42 + randGauss(rng) * srNorm * 0.91;
+
+    const midL = stepBiquad(fireMidL, nL) * 2.1;
+    const midR = stepBiquad(fireMidR, nR) * 2.1;
+    const hiL = stepBiquad(fireHiL, nL) * 1.55;
+    const hiR = stepBiquad(fireHiR, nR) * 1.55;
+
+    // 3. Tieng rit plasma nen (520 -> 280 Hz)
+    phScream += (TWO_PI * (280 + 260 * Math.exp(-t / 0.24))) / sampleRate;
+    const scream = Math.sin(phScream) * 0.20 * env;
+
+    L[i] += ign + snap + softClip((midL + hiL) * flut * env, 1.55, 0.06) * 0.85 + scream;
+    R[i] += ign + snap + softClip((midR + hiR) * flut * env, 1.55, 0.06) * 0.85 + scream;
+  }
+
+  return finalizeStereo(L, R, sampleRate, 0.80, 75);
+}
+
+function synthDragonStagger(sr) {
+  // Gam dau + kim loai rit + tia dien chap (dragonStagger, 1.00 giay)
+  const sampleRate = sanitizeSr(sr);
+  const durSec = 1.00;
+  const len = Math.max(512, Math.round(durSec * sampleRate));
+  const L = new Float32Array(len);
+  const R = new Float32Array(len);
+  const rng = mulberry32(makeSeed(840, 4, 304));
+  const srNorm = Math.sqrt(sampleRate / 44100);
+
+  const formL = createBiquad('bandpass', sampleRate, 920, 2.6);
+  const formR = createBiquad('bandpass', sampleRate, 980, 2.6);
+  const scrL = createBiquad('bandpass', sampleRate, 1950, 4.5);
+  const scrR = createBiquad('bandpass', sampleRate, 2040, 4.5);
+
+  let phV = 0, phV2 = 0, phScr = 0;
+
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    const u = t / durSec;
+
+    if ((i & 15) === 0) {
+      setBiquad(formL, 420 + 680 * Math.exp(-t / 0.34), 2.5);
+      setBiquad(formR, 445 + 710 * Math.exp(-t / 0.34), 2.5);
+      setBiquad(scrL, 1180 + 1120 * Math.sin(u * Math.PI * 0.85), 4.2);
+      setBiquad(scrR, 1240 + 1160 * Math.sin(u * Math.PI * 0.85), 4.2);
+    }
+
+    const atk = Math.min(1, t / 0.025);
+    const env = atk * Math.exp(-t / 0.42);
+
+    // Giong gam dau tut doc (380 -> 115 Hz) kem rung hoang
+    const vib = 1 + 0.07 * Math.sin(t * 48);
+    const fV = (115 + 265 * Math.exp(-t / 0.28)) * vib;
+    phV += (TWO_PI * fV) / sampleRate;
+    phV2 += (TWO_PI * fV * 1.49) / sampleRate;
+    const saw = 2 * ((phV / TWO_PI) % 1) - 1;
+    const cry = softClip((saw * 0.8 + Math.sin(phV2) * 0.55), 2.3, 0.14);
+
+    // Kim loai rit cao trong dai 1200-2300 Hz
+    phScr += (TWO_PI * (1450 + 650 * Math.exp(-t / 0.22) - 480 * u)) / sampleRate;
+    const nM = randGauss(rng) * srNorm;
+    const metalScrL = stepBiquad(scrL, Math.sin(phScr) * 0.6 + nM * 0.55) * 1.4;
+    const metalScrR = stepBiquad(scrR, Math.sin(phScr * 1.02) * 0.6 + nM * 0.55) * 1.4;
+
+    const vL = stepBiquad(formL, cry + nM * 0.3) * 1.7;
+    const vR = stepBiquad(formR, cry + nM * 0.3) * 1.7;
+
+    L[i] += softClip((vL + metalScrL * 0.72) * env, 1.5, 0.05) * 0.86;
+    R[i] += softClip((vR + metalScrR * 0.72) * env, 1.5, 0.05) * 0.86;
+  }
+
+  // Ma sat thep xoan + 4 tia dien chap tach tach
+  addFrictionSlide(L, R, sampleRate, rng, {
+    startMs: 30, durMs: 320, f0: 2350, f1: 1120, q: 3.2, grainHz: 220, amp: 0.34, pan: 0.08,
+  });
+  for (const tMs of [75, 210, 390, 580]) {
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: tMs, amp: 0.42, pan: (rng() - 0.5) * 0.9,
+      modes: [{ f: 1650, tauMs: 4.5, w: 0.9 }, { f: 2450, tauMs: 3.5, w: 0.8 }],
+      modeRatio: 0.25, noiseHz: 2250, noiseQ: 1.6, noiseDurMs: 2.2, noiseAmp: 1.0,
+    });
+  }
+
+  return finalizeStereo(L, R, sampleRate, 0.76, 85);
+}
+
+function synthDragonPart(sr) {
+  // Gay thep canh + no khop + tua-bin tat dan (dragonPart, 0.95 giay)
+  const sampleRate = sanitizeSr(sr);
+  const durSec = 0.95;
+  const len = Math.max(512, Math.round(durSec * sampleRate));
+  const L = new Float32Array(len);
+  const R = new Float32Array(len);
+  const rng = mulberry32(makeSeed(850, 5, 305));
+  const srNorm = Math.sqrt(sampleRate / 44100);
+
+  const blastHp = createBiquad('highpass', sampleRate, 220, 0.7071);
+  const blastLpL = createBiquad('lowpass', sampleRate, 2500, 0.7071);
+  const blastLpR = createBiquad('lowpass', sampleRate, 2380, 0.7071);
+
+  let phSub = 0, phGroan = 0, phTurb = 0;
+
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    if ((i & 15) === 0) {
+      const fc = 360 + 2100 * Math.exp(-t / 0.16);
+      setBiquad(blastLpL, fc, 0.7071);
+      setBiquad(blastLpR, fc * 0.95, 0.7071);
+    }
+
+    const atk = Math.min(1, t / 0.002);
+
+    // 1. Tieng gam thep bi be gay (560 -> 210 Hz, ro o trung)
+    phGroan += (TWO_PI * (210 + 360 * Math.exp(-t / 0.14))) / sampleRate;
+    const groan = softClip(Math.sin(phGroan) + Math.sin(phGroan * 2.14) * 0.65, 2.2, 0.12) * Math.exp(-t / 0.19) * 0.45;
+
+    // 2. Cu no khop canh (song ap + hoa khi 300-2400 Hz)
+    phSub += (TWO_PI * (36 + 128 * Math.exp(-t / 0.035))) / sampleRate;
+    const sub = softClip(Math.sin(phSub) * Math.exp(-t / 0.11), 1.9, 0.12) * 0.68;
+
+    const nM = randGauss(rng) * srNorm;
+    const rEnv = atk * (0.68 * Math.exp(-t / 0.11) + 0.32 * Math.exp(-t / 0.28));
+    const bL = stepBiquad(blastLpL, stepBiquad(blastHp, (nM * 0.48 + randGauss(rng) * srNorm * 0.87) * rEnv)) * 1.55;
+    const bR = stepBiquad(blastLpR, stepBiquad(blastHp, (nM * 0.48 + randGauss(rng) * srNorm * 0.87) * rEnv)) * 1.55;
+
+    // 3. Dong co phan luc canh chet may tut doc (1180 -> 240 Hz)
+    const tT = Math.max(0, t - 0.06);
+    phTurb += (TWO_PI * (240 + 940 * Math.exp(-tT / 0.26))) / sampleRate;
+    const turbEnv = t > 0.06 ? Math.min(1, tT / 0.04) * Math.exp(-tT / 0.32) : 0;
+    const turb = (Math.sin(phTurb) * 0.55 + Math.sin(phTurb * 1.5) * 0.32) * turbEnv * 0.32;
+
+    L[i] += groan + sub + bL * 0.72 + turb;
+    R[i] += groan + sub + bR * 0.72 + turb;
+  }
+
+  // Cu rac thep gay ngay t=0 + manh giap roi
+  addImpactCluster(L, R, sampleRate, rng, {
+    timeMs: 2, amp: 1.0, pan: 0,
+    modes: [{ f: 540, tauMs: 8.2, w: 0.9 }, { f: 1280, tauMs: 6.8, w: 1.0 }, { f: 2240, tauMs: 5.2, w: 0.85 }],
+    modeRatio: 0.28, noiseHz: 1850, noiseQ: 1.0, noiseDurMs: 3.6, noiseAmp: 1.0,
+    bodyF0: 310, bodyF1: 120, bodyTauMs: 18, bodyAmp: 0.75,
+  });
+  for (let d = 0; d < 5; d++) {
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 95 + d * 78 + rng() * 30,
+      amp: 0.34 * Math.pow(0.80, d),
+      pan: (rng() - 0.5) * 1.2,
+      modes: [{ f: 920 + d * 240, tauMs: 6.5, w: 0.9 }, { f: 1960 + d * 190, tauMs: 5.0, w: 0.8 }],
+      modeRatio: 0.25, noiseHz: 1900 + d * 220, noiseQ: 1.25, noiseDurMs: 2.8, noiseAmp: 1.0,
+    });
+  }
+
+  return finalizeStereo(L, R, sampleRate, 0.80, 90);
+}
+
+function synthDragonPhase(sr) {
+  // Gam gian du chuyen giai doan 2/3 (dragonPhase, 1.35 giay)
+  const sampleRate = sanitizeSr(sr);
+  const durSec = 1.35;
+  const len = Math.max(512, Math.round(durSec * sampleRate));
+  const L = new Float32Array(len);
+  const R = new Float32Array(len);
+  const rng = mulberry32(makeSeed(860, 6, 306));
+  const srNorm = Math.sqrt(sampleRate / 44100);
+
+  const f1L = createBiquad('bandpass', sampleRate, 620, 2.2);
+  const f1R = createBiquad('bandpass', sampleRate, 650, 2.2);
+  const f2L = createBiquad('bandpass', sampleRate, 1520, 2.4);
+  const f2R = createBiquad('bandpass', sampleRate, 1580, 2.4);
+
+  let ph1 = 0, ph2 = 0, phSub = 0, phSurge = 0, phMod = 0;
+
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    const u = t / durSec;
+
+    if ((i & 15) === 0) {
+      const pk = Math.sin(Math.min(1, u * 1.25) * Math.PI);
+      setBiquad(f1L, 480 + pk * 540, 2.1);
+      setBiquad(f1R, 505 + pk * 555, 2.1);
+      setBiquad(f2L, 1120 + pk * 1150, 2.3);
+      setBiquad(f2R, 1170 + pk * 1180, 2.3);
+    }
+
+    const atk = Math.min(1, t / 0.06);
+    const rel = u > 0.56 ? Math.exp(-(u - 0.56) / 0.25) : 1;
+    const env = atk * rel;
+
+    // Giong gam sac va du hon gam mo man (120 -> 215 -> 88 Hz)
+    const f0 = u < 0.28 ? 120 + (u / 0.28) * 95 : 215 - ((u - 0.28) / 0.72) * 127;
+    ph1 += (TWO_PI * f0) / sampleRate;
+    ph2 += (TWO_PI * f0 * 1.022) / sampleRate;
+    phSub += (TWO_PI * (f0 * 0.5)) / sampleRate;
+    phMod += (TWO_PI * (28 + 8 * u)) / sampleRate;
+    const am = 0.58 + 0.42 * Math.sin(phMod);
+
+    const saw = (2 * ((ph1 / TWO_PI) % 1) - 1) + (2 * ((ph2 / TWO_PI) % 1) - 1);
+    const growl = softClip(saw * 0.85 * am, 2.6, 0.16);
+    const nM = randGauss(rng) * srNorm;
+
+    const rL = stepBiquad(f1L, growl + nM * 0.42) * 1.5 + stepBiquad(f2L, growl + nM * 0.52) * 1.3;
+    const rR = stepBiquad(f1R, growl + nM * 0.42) * 1.5 + stepBiquad(f2R, growl + nM * 0.52) * 1.3;
+
+    // Loi qua tai tang cong suat (320 -> 1320 Hz trong 0.45s dau)
+    const surgeEnv = Math.exp(-t / 0.34);
+    phSurge += (TWO_PI * (320 + 980 * Math.min(1, t / 0.45))) / sampleRate;
+    const surge = Math.sin(phSurge) * 0.24 * surgeEnv;
+    const sub = softClip(Math.sin(phSub), 1.7, 0.1) * 0.35 * env;
+
+    L[i] += sub + surge + softClip(rL * env, 1.55, 0.06) * 0.85;
+    R[i] += sub + surge + softClip(rR * env, 1.55, 0.06) * 0.85;
+  }
+
+  return finalizeStereo(L, R, sampleRate, 0.78, 100);
+}
+
+function synthDragonDown(sr) {
+  // Chuoi no lon 2.4 giay khi ha rong (droneDown droneType:'dragon')
+  const sampleRate = sanitizeSr(sr);
+  const durSec = 2.40;
+  const len = Math.max(512, Math.round(durSec * sampleRate));
+  const L = new Float32Array(len);
+  const R = new Float32Array(len);
+  const rng = mulberry32(makeSeed(870, 7, 307));
+  const srNorm = Math.sqrt(sampleRate / 44100);
+
+  // 1. Loi qua tai rit len + tieng gam hap hoi (0..0.95s)
+  let phWhine = 0, phDie = 0;
+  const dieLen = Math.min(len, Math.round(1.05 * sampleRate));
+  const dieBp = createBiquad('bandpass', sampleRate, 680, 1.8);
+  for (let i = 0; i < dieLen; i++) {
+    const t = i / sampleRate;
+    const u = t / 1.05;
+    phWhine += (TWO_PI * (380 + 1480 * u * u)) / sampleRate;
+    phDie += (TWO_PI * (210 - 135 * u)) / sampleRate;
+    const wEnv = Math.sin(u * Math.PI) * 0.30;
+    const saw = 2 * ((phDie / TWO_PI) % 1) - 1;
+    const v = stepBiquad(dieBp, softClip(saw * 1.4, 2.2, 0.12)) * (1 - u) * 0.42;
+    const sum = Math.sin(phWhine) * wEnv + v;
+    L[i] += sum;
+    R[i] += sum;
+  }
+
+  // 2. Ham them mot vu no cuc bo vao bo dem stereo (co du trung-cao 350-2400 Hz)
+  const addBlast = (startSec, dur, amp, pan, pitchMul) => {
+    const i0 = Math.max(0, Math.round(startSec * sampleRate));
+    const nDur = Math.min(len - i0, Math.round(dur * sampleRate));
+    if (nDur <= 16) return;
+
+    const p = clamp(pan, -0.8, 0.8);
+    const gL = Math.cos((p + 1) * Math.PI * 0.25);
+    const gR = Math.sin((p + 1) * Math.PI * 0.25);
+
+    const hp = createBiquad('highpass', sampleRate, 110, 0.7071);
+    const lpL = createBiquad('lowpass', sampleRate, 2600, 0.7071);
+    const lpR = createBiquad('lowpass', sampleRate, 2450, 0.7071);
+    const midBp = createBiquad('bandpass', sampleRate, 920 * pitchMul, 0.9);
+    let ph = 0;
+
+    for (let k = 0; k < nDur; k++) {
+      const t = k / sampleRate;
+      if ((k & 15) === 0) {
+        const fc = (280 + 2300 * Math.exp(-t / (dur * 0.26))) * pitchMul;
+        setBiquad(lpL, fc, 0.7071);
+        setBiquad(lpR, fc * 0.95, 0.7071);
+      }
+      const atk = Math.min(1, t / 0.002);
+      ph += (TWO_PI * ((32 + 120 * Math.exp(-t / 0.04)) * pitchMul)) / sampleRate;
+      const sub = softClip(Math.sin(ph) * atk * Math.exp(-t / (dur * 0.22)), 1.9, 0.14) * 0.78;
+
+      const envN = atk * (0.65 * Math.exp(-t / (dur * 0.18)) + 0.35 * Math.exp(-t / (dur * 0.45)));
+      const nM = randGauss(rng) * srNorm;
+      const nL = (nM * 0.45 + randGauss(rng) * srNorm * 0.89) * envN;
+      const nR = (nM * 0.45 + randGauss(rng) * srNorm * 0.89) * envN;
+
+      const rL = softClip(stepBiquad(lpL, stepBiquad(hp, nL)) * 1.75, 1.45, 0.05);
+      const rR = softClip(stepBiquad(lpR, stepBiquad(hp, nR)) * 1.75, 1.45, 0.05);
+      const punch = stepBiquad(midBp, nM * Math.exp(-t / 0.045)) * 1.25;
+
+      L[i0 + k] += (sub + rL * 0.82 + punch) * amp * gL;
+      R[i0 + k] += (sub + rR * 0.82 + punch) * amp * gR;
+    }
+  };
+
+  // 4 vu no day chuyen doc canh/than -> cu no tong khong lo o 1.42s keo dai toi 2.40s
+  addBlast(0.24, 0.55, 0.62, -0.45, 1.08);
+  addBlast(0.56, 0.60, 0.72,  0.48, 0.98);
+  addBlast(0.88, 0.65, 0.80, -0.25, 0.92);
+  addBlast(1.16, 0.65, 0.84,  0.22, 0.88);
+  addBlast(1.42, 0.98, 1.18,  0.00, 0.76);
+
+  // Manh vo kim loai vang sau cu no cuoi
+  for (let d = 0; d < 7; d++) {
+    addImpactCluster(L, R, sampleRate, rng, {
+      timeMs: 1480 + d * 105 + rng() * 40,
+      amp: 0.32 * Math.pow(0.84, d),
+      pan: (rng() - 0.5) * 1.4,
+      modes: [{ f: 1120 + d * 210, tauMs: 6.2, w: 0.9 }, { f: 2150 + d * 170, tauMs: 4.8, w: 0.8 }],
+      modeRatio: 0.25, noiseHz: 2050 + d * 180, noiseQ: 1.2, noiseDurMs: 2.8, noiseAmp: 1.0,
+    });
+  }
+
+  return finalizeStereo(L, R, sampleRate, 0.82, 160);
+}
+
+function synthVictory(sr) {
+  // Khuc thang tran ngan hao hung 1.90 giay (gameOver won:true, khong dung tieng thua)
+  const sampleRate = sanitizeSr(sr);
+  const durSec = 1.90;
+  const len = Math.max(512, Math.round(durSec * sampleRate));
+  const L = new Float32Array(len);
+  const R = new Float32Array(len);
+  const rng = mulberry32(makeSeed(880, 8, 308));
+  const srNorm = Math.sqrt(sampleRate / 44100);
+
+  // Them 1 not ken dong-synth am ap (du hoa am 300-2500 Hz, nghe sang tren loa dien thoai)
+  const addBrassNote = (startSec, dur, freq, amp, pan = 0) => {
+    const i0 = Math.max(0, Math.round(startSec * sampleRate));
+    const nDur = Math.min(len - i0, Math.round(dur * sampleRate));
+    if (nDur <= 8) return;
+
+    const p = clamp(pan, -0.7, 0.7);
+    const gL = Math.cos((p + 1) * Math.PI * 0.25);
+    const gR = Math.sin((p + 1) * Math.PI * 0.25);
+
+    const lp = createBiquad('lowpass', sampleRate, Math.min(2600, freq * 3.8), 0.9);
+    let ph1 = 0, ph2 = 0, ph3 = 0;
+
+    for (let k = 0; k < nDur; k++) {
+      const t = k / sampleRate;
+      const u = t / dur;
+      const atk = Math.min(1, t / 0.018);
+      const rel = u > 0.65 ? Math.pow(Math.max(0, 1 - (u - 0.65) / 0.35), 1.6) : 1;
+      const env = atk * rel * (0.82 + 0.18 * Math.exp(-t / 0.16));
+
+      const vib = t > 0.22 ? 1 + 0.004 * Math.sin(t * 34) : 1;
+      ph1 += (TWO_PI * freq * vib) / sampleRate;
+      ph2 += (TWO_PI * freq * 1.004 * vib) / sampleRate;
+      ph3 += (TWO_PI * freq * 2.0 * vib) / sampleRate;
+
+      const s1 = 2 * ((ph1 / TWO_PI) % 1) - 1;
+      const s2 = 2 * ((ph2 / TWO_PI) % 1) - 1;
+      const raw = (s1 * 0.45 + s2 * 0.45 + Math.sin(ph1) * 0.55 + Math.sin(ph3) * 0.32);
+      const y = stepBiquad(lp, raw) * env * amp;
+      L[i0 + k] += y * gL;
+      R[i0 + k] += y * gR;
+    }
+  };
+
+  // Nhip mo dau di len (C5 -> E5 -> G5)
+  addBrassNote(0.00, 0.22, 523.25, 0.42, -0.18);
+  addBrassNote(0.11, 0.22, 659.25, 0.46,  0.16);
+  addBrassNote(0.22, 0.24, 783.99, 0.52, -0.10);
+
+  // Hop am thang tran ruc ro (C4 + G4 + C5 + E5 + G5 + C6)
+  addBrassNote(0.35, 1.48, 261.63, 0.36,  0.00);
+  addBrassNote(0.35, 1.48, 392.00, 0.42, -0.22);
+  addBrassNote(0.35, 1.48, 523.25, 0.48,  0.22);
+  addBrassNote(0.35, 1.45, 659.25, 0.46, -0.14);
+  addBrassNote(0.35, 1.45, 783.99, 0.44,  0.14);
+  addBrassNote(0.35, 1.38, 1046.50, 0.36, 0.00);
+
+  // Nhip trong don + tia chum choe sang nhe luc vao hop am
+  addImpactCluster(L, R, sampleRate, rng, {
+    timeMs: 350, amp: 0.38, pan: 0,
+    modes: [{ f: 1480, tauMs: 7.0, w: 0.7 }, { f: 2450, tauMs: 5.5, w: 0.8 }],
+    modeRatio: 0.22, noiseHz: 2400, noiseQ: 1.0, noiseDurMs: 3.4, noiseAmp: 1.0,
+    bodyF0: 195, bodyF1: 88, bodyTauMs: 22, bodyAmp: 0.70,
+  });
+
+  // Anh sang lap lanh nhe (1600..3600 Hz)
+  const spBp = createBiquad('bandpass', sampleRate, 2300, 1.3);
+  const spStart = Math.round(0.35 * sampleRate);
+  for (let i = spStart; i < len; i++) {
+    const t = (i - spStart) / sampleRate;
+    const e = Math.min(1, t / 0.03) * Math.exp(-t / 0.42) * 0.14;
+    const y = stepBiquad(spBp, randGauss(rng) * srNorm) * e;
+    L[i] += y;
+    R[i] += y * 0.92;
+  }
+
+  return finalizeStereo(L, R, sampleRate, 0.72, 180);
+}
+
 // Tao duong cong WaveShaper (mem o dinh, tuyen tinh o muc nho)
 function makeSoftClipCurve(drive = 1.18, knee = 0.75) {
   const n = 2048;
@@ -1191,6 +1773,14 @@ const VIEC = [
   ...[1, 2, 3, 4].map((i) => ['shot' + i, () => synthShot(i, SYNTH_SR)]),
   ...CUE_NAMES.filter((n) => n !== 'cam').map((n) => [n, () => synthCue(n, SYNTH_SR)]),
   ['no', () => synthExplosion(SYNTH_SR)],
+  ['dragonRoar', () => synthDragonRoar(SYNTH_SR)],
+  ['dragonCharge', () => synthDragonCharge(SYNTH_SR)],
+  ['dragonBreath', () => synthDragonBreath(SYNTH_SR)],
+  ['dragonStagger', () => synthDragonStagger(SYNTH_SR)],
+  ['dragonPart', () => synthDragonPart(SYNTH_SR)],
+  ['dragonPhase', () => synthDragonPhase(SYNTH_SR)],
+  ['dragonDown', () => synthDragonDown(SYNTH_SR)],
+  ['victory', () => synthVictory(SYNTH_SR)],
 ];
 
 function laySong(ten) {
@@ -1212,6 +1802,7 @@ export function createAudio() {
 
   const shotBuffers = new Array(SHOT_VARIANTS).fill(null);
   const cueBuffers = Object.create(null);
+  const dragonBuffers = Object.create(null);
   const activeShotGains = [];
   let lastShotIdx = -1;
   let pregenScheduled = false;
@@ -1251,6 +1842,12 @@ export function createAudio() {
     if (!ctx) return null;
     if (!explosionBuffer) explosionBuffer = toAudioBuffer(ctx, laySong('no'));
     return explosionBuffer;
+  }
+
+  function ensureDragonBuffer(name) {
+    if (!ctx) return null;
+    if (!dragonBuffers[name]) dragonBuffers[name] = toAudioBuffer(ctx, laySong(name));
+    return dragonBuffers[name];
   }
 
   /** Rai viec tinh song ra nhieu nhip nho; khi da co ctx thi doi luon thanh AudioBuffer */
@@ -1580,6 +2177,10 @@ export function createAudio() {
       }
 
       case 'droneDown': {
+        if (ev.droneType === 'dragon') {
+          playBuffer(ensureDragonBuffer('dragonDown'), masterGain, { gain: 0.69 });
+          break;
+        }
         const boss = ev.droneType === 'boss';
         const tank = ev.droneType === 'tank';
         const expBuf = ensureExplosionBuffer();
@@ -1596,6 +2197,31 @@ export function createAudio() {
         const note = COMBO_NOTES[Math.min(COMBO_NOTES.length, Math.max(1, ev.combo || 1)) - 1];
         playTone(out, 'triangle', note, note, 0.13, 0.075, 0.06, 3200);
         playTone(out, 'sine', note * 2, note * 2, 0.15, 0.045, 0.10, 0);
+        break;
+      }
+
+      case 'dragonCharge': {
+        playBuffer(ensureDragonBuffer('dragonCharge'), out, { gain: 0.64 });
+        break;
+      }
+
+      case 'dragonBreath': {
+        playBuffer(ensureDragonBuffer('dragonBreath'), out, { gain: 0.67 });
+        break;
+      }
+
+      case 'dragonStagger': {
+        playBuffer(ensureDragonBuffer('dragonStagger'), out, { gain: 0.66 });
+        break;
+      }
+
+      case 'dragonPart': {
+        playBuffer(ensureDragonBuffer('dragonPart'), out, { gain: 0.67 });
+        break;
+      }
+
+      case 'dragonPhase': {
+        playBuffer(ensureDragonBuffer('dragonPhase'), masterGain, { gain: 0.67 });
         break;
       }
 
@@ -1630,7 +2256,9 @@ export function createAudio() {
       }
 
       case 'waveStart': {
-        if (ev.boss) {
+        if (ev.dragon) {
+          playBuffer(ensureDragonBuffer('dragonRoar'), masterGain, { gain: 0.67 });
+        } else if (ev.boss) {
           for (const d of [0, 0.40, 0.80]) {
             playTone(masterGain, 'sawtooth', 96, 88, 0.34, 0.19, d, 620);
             playTone(masterGain, 'triangle', 360, 310, 0.20, 0.06, d, 1200);
@@ -1652,9 +2280,13 @@ export function createAudio() {
       }
 
       case 'gameOver': {
-        playTone(masterGain, 'sawtooth', 260, 52, 0.95, 0.16, 0, 950);
-        playTone(masterGain, 'sine', 150, 34, 1.05, 0.38, 0.04, 0);
-        playNoise(masterGain, 540, 120, 0.65, 0.80, 0.26, 0.04);
+        if (ev.won) {
+          playBuffer(ensureDragonBuffer('victory'), masterGain, { gain: 0.82 });
+        } else {
+          playTone(masterGain, 'sawtooth', 260, 52, 0.95, 0.16, 0, 950);
+          playTone(masterGain, 'sine', 150, 34, 1.05, 0.38, 0.04, 0);
+          playNoise(masterGain, 540, 120, 0.65, 0.80, 0.26, 0.04);
+        }
         break;
       }
 

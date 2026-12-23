@@ -93,6 +93,12 @@ export function createUI() {
   const btnPauseHome = document.getElementById('btn-pause-home');
 
   // Game Over elements
+  const overTitle = document.getElementById('over-title');
+  const overWin = document.getElementById('over-win');
+  const bossBar = document.getElementById('boss-bar');
+  const bossHp = document.getElementById('boss-hp');
+  const bossFill = document.getElementById('boss-fill');
+  const bossWarn = document.getElementById('boss-warn');
   const overNewBest = document.getElementById('over-new-best');
   const overScore = document.getElementById('over-score');
   const overBest = document.getElementById('over-best');
@@ -364,6 +370,9 @@ export function createUI() {
       if (overKills) overKills.textContent = String(data.kills || 0);
       if (overAcc) overAcc.textContent = formatAccuracy(data.accuracy);
       if (overNewBest) overNewBest.hidden = !data.newBest;
+      if (overTitle) overTitle.textContent = data.won ? 'CHIẾN THẮNG!' : 'KẾT THÚC';
+      if (overWin) overWin.hidden = !data.won;
+      screens.over.classList.toggle('is-won', Boolean(data.won));
       if (typeof data.best === 'number' && data.best > cache.best) {
         cache.best = data.best;
       }
@@ -374,6 +383,34 @@ export function createUI() {
       const canCont = Boolean(info.canContinue);
       if (btnErrorContinue) btnErrorContinue.hidden = !canCont;
       if (btnErrorRetry) btnErrorRetry.hidden = canCont;
+    }
+  }
+
+  /** Thanh mau trum cuoi: chi cham vao trang khi so doi */
+  let bossIntro = 0, bossShown = false, bossHpShown = -1, bossWarnShown = '';
+  function updateBoss(state) {
+    let d = null;
+    for (const x of state.drones || []) if (x.type === 'dragon') { d = x; break; }
+    if (Boolean(d) !== bossShown) {
+      bossShown = Boolean(d);
+      bossIntro = (state.time || 0) + 4;
+      if (bossBar) bossBar.hidden = !bossShown;
+      document.body.classList.toggle('has-boss', bossShown);
+    }
+    if (!d) { bossHpShown = -1; return; }
+    if (d.hp !== bossHpShown) {
+      bossHpShown = d.hp;
+      if (bossHp) bossHp.textContent = `${Math.ceil(d.hp)} / ${d.maxHp}`;
+      if (bossFill) bossFill.style.transform = `scaleX(${d.hp / d.maxHp})`;
+    }
+    const warn = d.charging > 0 ? 'SẮP PHUN LỬA! BẮN LÕI ĐỂ CHẶN' : d.stagger > 0 ? 'RỒNG CHOÁNG! BẮN MẠNH VÀO LÕI' : state.time < bossIntro ? 'TRÙM CUỐI! BẮN LÕI SÁNG GIỮA NGỰC' : '';
+    if (warn !== bossWarnShown) {
+      bossWarnShown = warn;
+      if (bossWarn) {
+        bossWarn.textContent = warn;
+        bossWarn.hidden = !warn;
+        bossWarn.classList.toggle('is-stun', !(d.charging > 0));
+      }
     }
   }
 
@@ -601,6 +638,8 @@ export function createUI() {
       if (hudWave) hudWave.textContent = String(wave);
     }
 
+    updateBoss(state);
+
     // Wave break countdown
     const breakSec = state.waveBreak > 0.05 ? Math.ceil(state.waveBreak) : 0;
     if (breakSec !== cache.waveBreakSec) {
@@ -758,7 +797,10 @@ export function createUI() {
 
       case 'waveStart': {
         const w = ev.wave || 1;
-        if (ev.boss) {
+        if (ev.dragon) {
+          // Ten va loi nhac nam o thanh mau, khong che canh rong sa xuong
+          if (waveBanner) waveBanner.hidden = true;
+        } else if (ev.boss) {
           showWaveBanner(`ĐỢT ${w}: TRÙM XUẤT HIỆN`, 'Bắn vào lõi đỏ', true, 2400);
         } else {
           showWaveBanner(`ĐỢT ${w}`, '', false, 1600);

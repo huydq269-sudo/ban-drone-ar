@@ -1,0 +1,43 @@
+/* Che do hai nguoi: phong choi va bang dong doi */
+.btn-doi { min-width: 232px; margin-top: 12px; }
+#screen-phong { z-index: 30; }
+#screen-phong .modal-panel { gap: 12px; }
+.phong-ma { font-size: 58px; font-weight: 800; line-height: 1; letter-spacing: 0.16em; margin-right: -0.16em; color: #fff; text-shadow: 0 0 20px rgba(0, 240, 255, 0.65); font-variant-numeric: tabular-nums; }
+.phong-qr { width: min(196px, 46vw); height: auto; margin: 0 auto; border-radius: 6px; image-rendering: pixelated; background: #fff; }
+.phong-nhap {
+  width: 100%; height: 74px; text-align: center; font: inherit; font-size: 44px; font-weight: 800; letter-spacing: 0.3em; text-indent: 0.3em; color: #fff;
+  background: rgba(4, 18, 30, 0.9); border: 1.6px solid rgba(118, 248, 255, 0.6); border-radius: 4px; outline: none; user-select: text; -webkit-user-select: text;
+}
+.phong-nhap:focus { border-color: #7df6ff; box-shadow: 0 0 16px rgba(0, 240, 255, 0.45); }
+.phong-nhap::placeholder { color: rgba(160, 220, 235, 0.3); }
+.phong-hinh { width: 100%; max-width: 270px; height: auto; margin: 0 auto; }
+.phong-cho { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 15px; font-weight: 600; color: #ffd08a; }
+.phong-cho::before { content: ''; width: 16px; height: 16px; border-radius: 50%; border: 2.4px solid rgba(255, 190, 100, 0.3); border-top-color: #ffb44a; animation: spin 0.9s linear infinite; }
+.phong-dem { font-size: 116px; font-weight: 800; line-height: 1; color: #fff; text-shadow: 0 0 34px rgba(0, 240, 255, 0.85); }
+.phong-tot { color: #8dffc9; }
+
+.ban-hud { position: absolute; top: calc(var(--st) + 66px); right: calc(var(--sr) + 18px); display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; line-height: 1.2; color: #ffdcae; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9); pointer-events: none; }
+.ban-hud .slim-bar { width: 58px; margin: 0; }
+.ban-hud .slim-bar-fill { background: linear-gradient(90deg, #ff8a2a, #ffd27a); }
+.ban-hud b { min-width: 24px; text-align: right; font-variant-numeric: tabular-nums; color: #fff; }
+.ban-hud.is-guc { color: #ffb3ae; }
+.ban-hud.is-guc .slim-bar { display: none; }
+.ban-hud.is-mat { opacity: 0.55; }
+.guc-lop { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; background: radial-gradient(circle, rgba(40, 4, 8, 0.45), rgba(24, 2, 6, 0.86)); pointer-events: none; }
+.guc-lop strong { font-size: 34px; font-weight: 800; letter-spacing: 0.04em; color: #ff9d92; text-shadow: 0 0 18px rgba(255, 40, 40, 0.7); }
+.guc-lop span { font-size: 17px; font-weight: 600; color: #fff; }
+.guc-lop b { font-size: 62px; font-weight: 800; line-height: 1.05; color: #fff; font-variant-numeric: tabular-nums; }
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .btn-start, .btn-doi { min-width: 200px; min-height: 50px; }
+  #screen-phong .modal-panel { gap: 8px; }
+  .phong-hang { display: flex; align-items: center; justify-content: center; gap: 24px; }
+  .phong-qr { width: 132px; margin: 0; }
+  .phong-ma { font-size: 48px; }
+  .phong-hinh { max-width: 180px; }
+  .phong-nhap { height: 54px; font-size: 32px; max-width: 260px; margin: 0 auto; }
+  .phong-dem { font-size: 84px; }
+  .ban-hud { top: calc(var(--st) + 60px); right: calc(var(--sr) + 14px); }
+}
+@media (orientation: portrait) { .phong-hang { display: flex; flex-direction: column; gap: 12px; } }
+@media (prefers-reduced-motion: reduce) { .phong-cho::before { animation-duration: 3s; } }

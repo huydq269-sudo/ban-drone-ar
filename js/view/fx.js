@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { beveledBox, bakePart, mergeGeometries } from './geom.js';
 
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4(), _c = new THREE.Color(), _z = new THREE.Vector3(0, 0, 1), _goc = new THREE.Vector3();
-const MAU = { scout: '#ff4fd0', gunner: '#ff8a2e', tank: '#ffbe3a', boss: '#ff4038' };
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4(), _c = new THREE.Color(), _z = new THREE.Vector3(0, 0, 1), _goc = new THREE.Vector3(), _d4 = new THREE.Quaternion();
+const MAU = { scout: '#ff4fd0', gunner: '#ff8a2e', tank: '#ffbe3a', boss: '#ff4038', dragon: '#ff7a1e' };
 const ngau = (a, b) => a + Math.random() * (b - a);
 
 /** Hieu ung: tia plasma, dan dich, tia lua kim loai, manh giap roi, vong xung kich, diem noi. Tat ca cap san, khong tao moi khi choi. */
@@ -11,17 +11,40 @@ export function createFXManager(scene, kit) {
   const hang = (geo, mat, max) => { const x = new THREE.InstancedMesh(geo, mat, max); x.instanceMatrix.setUsage(THREE.DynamicDrawUsage); x.frustumCulled = false; x.setColorAt(0, _c.set(0xffffff)); x.count = 0; x.visible = false; scene.add(x); return x; };
   const chot = (x, n) => { x.count = n; x.visible = n > 0; if (n) { x.instanceMatrix.needsUpdate = true; x.instanceColor.needsUpdate = true; } };
 
-  // ---- Tia plasma 3 lop: lop dam de noi tren tuong trang, lop toa, loi trang ----
+  // ---- Tia dan 2 lop ro net tu nong toi dich: lop cam dam + loi trang vang ----
   const ong = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true); ong.rotateX(Math.PI * 0.5);
   const tiaPlasma = Array.from({ length: 5 }, () => {
-    const g = new THREE.Group(), lop = [[0xd94b0e, 0.78, 0.013, false], [0xff7e20, 0.88, 0.030, true], [0xfff9ea, 0.98, 0.009, true]].map(([color, mo, r, c]) => {
-      const m = new THREE.Mesh(ong, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: mo, depthWrite: false, toneMapped: false, blending: c ? THREE.AdditiveBlending : THREE.NormalBlending })); m.userData = { mo, r }; m.frustumCulled = false; g.add(m); return m; });
-    g.visible = false; scene.add(g); return { g, lop, tuoi: 9, het: 0.11, dai: 1, to: 1 };
+    const g = new THREE.Group();
+    const lop = [[0xd94a0c, 0.82, 0.054, false], [0xfff8dc, 0.98, 0.024, true]].map(([color, mo, r, c]) => {
+      const m = new THREE.Mesh(ong, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: mo, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blending: c ? THREE.AdditiveBlending : THREE.NormalBlending }));
+      m.material.forceSinglePass = true;
+      m.userData = { mo, r };
+      m.frustumCulled = false;
+      g.add(m);
+      return m;
+    });
+    g.visible = false;
+    scene.add(g);
+    return { g, lop, tuoi: 9, het: 0.10, dai: 1, to: 1 };
   });
   let iTia = 0;
   function spawnTracer(tu, x, y, z, trung) {
-    _b.set(x, y, z); const dai = tu.distanceTo(_b); if (dai < 0.05) return;
-    const t = tiaPlasma[iTia = (iTia + 1) % tiaPlasma.length]; t.g.position.addVectors(tu, _b).multiplyScalar(0.5); t.g.lookAt(_b); t.g.visible = true; t.tuoi = 0; t.het = trung ? 0.12 : 0.09; t.dai = dai; t.to = trung ? 1.25 : 1;
+    _b.set(x, y, z);
+    _d.subVectors(_b, tu);
+    const tong = _d.length();
+    if (tong < 0.25) return;
+    _d.multiplyScalar(1 / tong);
+    const lech = Math.min(0.18, tong * 0.12);
+    _a.copy(tu).addScaledVector(_d, lech);
+    const dai = tong - lech;
+    const t = tiaPlasma[iTia = (iTia + 1) % tiaPlasma.length];
+    t.g.position.addVectors(_a, _b).multiplyScalar(0.5);
+    t.g.lookAt(_b);
+    t.g.visible = true;
+    t.tuoi = 0;
+    t.het = trung ? 0.10 : 0.08;
+    t.dai = dai;
+    t.to = trung ? 1.2 : 1.0;
   }
 
   // ---- Dan dich: loi nong co duoi, quang do quay ve nguoi choi ----
@@ -33,22 +56,42 @@ export function createFXManager(scene, kit) {
   const danLoi = hang(loiGeo, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide }), 32);
   const danQuang = hang(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ ...cong, map: T.glowRed }), 32);
   const danNen = hang(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: T.glowRed, color: 0xc81414, transparent: true, opacity: 0.5, depthWrite: false }), 32);
+  // Cau lua cua rong: hai lop lua ve san, xoay nguoc chieu nhau
+  const danLua = hang(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: anhLua(), transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }), 24);
+  function anhLua() {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.globalCompositeOperation = 'lighter';
+    const dom = (x, y, r, m) => { const d = g.createRadialGradient(x, y, 0, x, y, r); d.addColorStop(0, m); d.addColorStop(1, 'rgba(0,18,130,0)'); g.fillStyle = d; g.fillRect(0, 0, 128, 128); };
+    dom(64, 64, 52, 'rgba(0,96,255,.5)');
+    for (let i = 0; i < 6; i++) for (let k = 0; k < 9; k++) { // luoi lua xoay, ghep bang cham mem nho dan ra ngoai
+      const u = k / 8, a = i / 6 * 6.283 + u * 1.15 + (i * 37 % 7) * 0.06, r = 14 + u * (31 + (i * 53 % 11)); dom(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 15 - u * 10, `rgba(${Math.round(96 - u * 86)},${Math.round(200 - u * 90)},255,${(0.42 - u * 0.12).toFixed(2)})`);
+    }
+    dom(64, 64, 30, 'rgba(120,214,255,.85)'); dom(64, 64, 17, 'rgba(240,252,255,1)');
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
   let tDan = 0;
   function syncBolts(bolts, dt, camera) {
-    tDan += dt; let n = 0; _c.set(0xffffff);
+    tDan += dt; let n = 0, nLua = 0;
     for (const b of bolts ?? []) {
       if (!b || b.dead || n >= 32) continue;
+      _c.set(0xffffff);
+      if (b.kind === 'fire') {
+        const gan = Math.hypot(b.x, b.y, b.z), to = b.radius * 4.4 * Math.min(1, gan / 3.2) * (1 + Math.sin(tDan * 23 + b.id) * 0.08);
+        for (const h of [1, -1]) { if (nLua >= 24) break; _q.copy(camera.quaternion).multiply(_d4.setFromAxisAngle(_z, h * tDan * 5 + b.id)); danLua.setMatrixAt(nLua, _m.compose(_a.set(b.x, b.y, b.z), _q, _s.set(to * (h > 0 ? 1 : 0.8), to * (h > 0 ? 1 : 0.8), 1))); danLua.setColorAt(nLua++, _c); }
+        continue;
+      }
       const xa = Math.hypot(b.x, b.y, b.z), r = (b.radius > 0.04 ? b.radius : 0.2) * Math.min(1, xa / 2.5); // sat mat thi thu nho de khong phu kin man hinh
       _a.set(b.x, b.y, b.z); _d.set(b.vx || 0, b.vy || 0, b.vz || 0); if (_d.lengthSq() > 1e-4) _q.setFromUnitVectors(_z, _d.normalize()); else _q.identity();
       danLoi.setMatrixAt(n, _m.compose(_a, _q, _s.set(r, r, r * 1.15))); danLoi.setColorAt(n, _c);
       const to = r * (4.2 + Math.sin(tDan * 30 + n) * 0.4); _m.compose(_a, camera.quaternion, _s.set(to, to, 1)); danQuang.setMatrixAt(n, _m); danQuang.setColorAt(n, _c); danNen.setMatrixAt(n, _m); danNen.setColorAt(n, _c); n++;
     }
-    chot(danNen, n); chot(danLoi, n); chot(danQuang, n);
+    chot(danNen, n); chot(danLoi, n); chot(danQuang, n); chot(danLua, nLua);
   }
 
   // ---- Tia lua hinh kim, dai theo van toc ----
-  const N_LUA = 160, luaMesh = hang(new THREE.BoxGeometry(0.014, 0.014, 0.15), new THREE.MeshBasicMaterial({ toneMapped: false }), N_LUA);
+  const N_LUA = 160, luaMesh = hang(new THREE.BoxGeometry(0.024, 0.024, 0.24), new THREE.MeshBasicMaterial({ toneMapped: false }), N_LUA);
   const lua = Array.from({ length: N_LUA }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), tuoi: 9, het: 0, to: 1, mau: new THREE.Color() })); let iLua = 0;
+  // Bay sat mat (duoi 2,4 m) thi thu nho dan, khong thanh mang lon che man hinh
+  const satMat = (p) => Math.min(1, Math.max(0, (Math.hypot(p.x, p.y, p.z) - 0.9) / 1.5));
   function banLua(x, y, z, n, toc, mau, to = 1) {
     for (let i = 0; i < n; i++) { const s = lua[iLua = (iLua + 1) % N_LUA], u = ngau(-1, 1), a = Math.random() * 6.283, r = Math.sqrt(1 - u * u), k = toc * ngau(0.4, 1.25);
       s.p.set(x, y, z); s.v.set(r * Math.cos(a) * k, u * k + 0.8, r * Math.sin(a) * k); s.tuoi = 0; s.het = ngau(0.22, 0.52); s.to = to * ngau(0.7, 1.3); s.mau.set(i % 3 ? '#ffb45a' : i % 2 ? '#fff1d4' : mau); }
@@ -74,16 +117,103 @@ export function createFXManager(scene, kit) {
   const diem = Array.from({ length: 8 }, () => { const c = document.createElement('canvas'); c.width = 256; c.height = 96; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); sp.renderOrder = 30; sp.visible = false; scene.add(sp); return { sp, tex, x: c.getContext('2d'), tuoi: 9, y: 0, to: 1 }; }); let iDiem = 0;
   function spawnScore(x, y, z, points, combo) {
-    if (!points) return; const p = diem[iDiem = (iDiem + 1) % diem.length], c = p.x, chu = combo > 1 ? `+${points}  x${combo}` : `+${points}`;
-    c.clearRect(0, 0, 256, 96); c.font = '800 44px system-ui, "Segoe UI", Roboto, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-    c.shadowColor = 'rgba(255,130,40,.95)'; c.shadowBlur = 16; c.lineWidth = 7; c.strokeStyle = 'rgba(24,10,2,.88)'; c.strokeText(chu, 128, 50); c.shadowBlur = 0; c.fillStyle = combo > 2 ? '#ffc05c' : '#fff3d8'; c.fillText(chu, 128, 50); p.tex.needsUpdate = true;
-    const xa = Math.max(3, Math.hypot(x, y, z)); p.y = y + xa * 0.13; p.to = xa * 0.105; p.sp.position.set(x, p.y, z); p.tuoi = 0; p.sp.visible = true;
+    if (points) vietChu(x, y, z, combo > 1 ? `+${points}  x${combo}` : `+${points}`, combo > 2 ? '#ffc05c' : '#fff3d8', 0.105);
+  }
+  function veChu(ctx, tex, chu, mau) {
+    ctx.clearRect(0, 0, 256, 96);
+    const phong = (n) => `800 ${n}px system-ui, "Segoe UI", Roboto, sans-serif`;
+    ctx.font = phong(44);
+    const be = ctx.measureText(chu).width;
+    if (be > 226) ctx.font = phong(Math.floor(44 * 226 / be));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = 'rgba(255,130,40,.95)';
+    ctx.shadowBlur = 16;
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = 'rgba(24,10,2,.88)';
+    ctx.strokeText(chu, 128, 50);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = mau;
+    ctx.fillText(chu, 128, 50);
+    tex.needsUpdate = true;
+  }
+  function vietChu(x, y, z, chu, mau, co) {
+    const p = diem[iDiem = (iDiem + 1) % diem.length];
+    veChu(p.x, p.tex, chu, mau);
+    const xa = Math.max(3, Math.hypot(x, y, z));
+    p.y = y + xa * 0.13;
+    p.to = xa * co;
+    p.sp.position.set(x, p.y, z);
+    p.tuoi = 0;
+    p.sp.visible = true;
+  }
+
+  // ---- Mot dong chu "CHI MANG" duy nhat: trung tiep trong 0,6 giay thi nay lai, khong chong dong ----
+  const critPop = (() => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 96;
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+    sp.renderOrder = 31;
+    sp.visible = false;
+    scene.add(sp);
+    return { sp, tex, x: c.getContext('2d'), tuoi: 9, nay: 0, baseY: 0, to: 1, lastDmg: -1 };
+  })();
+
+  function spawnCrit(x, y, z, dmg) {
+    // Visual impact emphasis for critical hits
+    banLua(x, y, z, 14, 7.6, '#ff4824', 1.45);
+    chopNo(x, y, z, 1.80, 0.20, '#ff4a28');
+    vongXung(x, y, z, 2.30, 0.25, '#ff6838');
+
+    const xa = Math.max(3, Math.hypot(x, y, z));
+    const mau = dmg > 2 ? '#ff6a4a' : '#ffc05c';
+    if (critPop.sp.visible && critPop.tuoi < 0.6) {
+      critPop.tuoi = 0;
+      critPop.nay = 1.0;
+      critPop.sp.position.x += (x - critPop.sp.position.x) * 0.35;
+      critPop.sp.position.z += (z - critPop.sp.position.z) * 0.35;
+      critPop.baseY += (y + xa * 0.10 - critPop.baseY) * 0.35;
+      if (dmg !== critPop.lastDmg) {
+        veChu(critPop.x, critPop.tex, `CHÍ MẠNG x${dmg}`, mau);
+        critPop.lastDmg = dmg;
+      }
+      return;
+    }
+    veChu(critPop.x, critPop.tex, `CHÍ MẠNG x${dmg}`, mau);
+    critPop.lastDmg = dmg;
+    critPop.baseY = y + xa * 0.10;
+    critPop.to = xa * 0.082;
+    critPop.sp.position.set(x, critPop.baseY, z);
+    critPop.tuoi = 0;
+    critPop.nay = 1.0;
+    critPop.sp.visible = true;
+  }
+
+  // ---- Nhan chi diem yeu tren minh rong ----
+  const NHAN = [['ĐIỂM YẾU x3', 0, 0.15 + 0.74, 1.05, null], ['CÁNH YẾU x2', -2.5, 1.35 - 0.92, -0.1, 'L'], ['CÁNH YẾU x2', 2.5, 1.35 - 0.92, -0.1, 'R']].map(([chu, nx, ny, nz, canh]) => {
+    const c = document.createElement('canvas'); c.width = 320; c.height = 56; const g = c.getContext('2d'); g.fillStyle = 'rgba(6,14,20,.62)'; g.fillRect(8, 6, 304, 44); g.fillStyle = '#ff5a48'; g.fillRect(8, 6, 4, 44); g.fillRect(308, 6, 4, 44);
+    g.font = '800 34px system-ui, "Segoe UI", Roboto, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffe9dc'; g.fillText(chu, 160, 29);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+    sp.renderOrder = 29; sp.scale.set(1.62, 0.284, 1); sp.visible = false; scene.add(sp); return { sp, nx, ny, nz, canh, tuoi: 0 };
+  });
+  let tuoiRong = 0;
+  function nhanRong(d, dt) {
+    tuoiRong = d ? tuoiRong + dt : 0; const hien = Boolean(d) && tuoiRong > 1.8, c = hien ? Math.cos(d.facing || 0) : 1, s = hien ? Math.sin(d.facing || 0) : 0;
+    for (const n of NHAN) { n.sp.visible = hien && (tuoiRong < 10 || (!n.canh && d.stagger > 0)) && !(n.canh && d.wings && d.wings[n.canh] <= 0); /* chi nhac luc dau va luc choang, do roi mat */ if (n.sp.visible) n.sp.position.set(d.x + n.nx * c + n.nz * s, d.y + n.ny, d.z - n.nx * s + n.nz * c); }
   }
 
   const hen = Array.from({ length: 3 }, () => ({ con: 0, x: 0, y: 0, z: 0 }));
-  function spawnHitSparks(x, y, z) { banLua(x, y, z, 9, 4.2, '#ff8a2e'); chopNo(x, y, z, 0.75, 0.13, '#ff7a1e'); }
+  function spawnHitSparks(x, y, z) {
+    banLua(x, y, z, 15, 6.2, '#ff8e2b', 1.15);
+    chopNo(x, y, z, 1.15, 0.14, '#ff8420');
+    vongXung(x, y, z, 1.35, 0.18, '#ffd894');
+  }
   function spawnDroneExplosion(x, y, z, loai) {
-    const trum = loai === 'boss', k = trum ? 2.3 : loai === 'tank' ? 1.45 : loai === 'gunner' ? 1.1 : 0.9, mau = MAU[loai] ?? MAU.scout;
+    const trum = loai === 'boss' || loai === 'dragon', k = trum ? 2.3 : loai === 'tank' ? 1.45 : loai === 'gunner' ? 1.1 : 0.9, mau = MAU[loai] ?? MAU.scout;
     chopNo(x, y, z, 2.6 * k, trum ? 0.36 : 0.26, mau); vongXung(x, y, z, 4.2 * k, 0.42, mau); if (k > 1.2) vongXung(x, y, z, 5.4 * k, 0.55, '#fff0d8', 0.08);
     banLua(x, y, z, trum ? 48 : Math.round(20 * k), 6.4 * Math.sqrt(k), mau, 1.35); vangManh(x, y, z, trum ? 20 : Math.round(8 * k), 4.6 * Math.sqrt(k), k);
     if (trum) for (const [i, h] of hen.entries()) { h.con = 0.16 + i * 0.17; h.x = x + ngau(-0.9, 0.9); h.y = y + ngau(-0.6, 0.6); h.z = z + ngau(-0.5, 0.5); }
@@ -95,19 +225,37 @@ export function createFXManager(scene, kit) {
     for (const h of hen) if (h.con > 0 && (h.con -= dt) <= 0) { chopNo(h.x, h.y, h.z, 4.2, 0.3, MAU.boss); vongXung(h.x, h.y, h.z, 7, 0.5, '#ffb070'); banLua(h.x, h.y, h.z, 20, 7, MAU.boss, 1.5); vangManh(h.x, h.y, h.z, 8, 6, 2); }
     for (const t of tiaPlasma) { if (!t.g.visible) continue; t.tuoi += dt; const k = 1 - t.tuoi / t.het; if (k <= 0) { t.g.visible = false; continue; } for (const m of t.lop) { const r = m.userData.r * t.to * (0.35 + 0.65 * k); m.scale.set(r, r, t.dai); m.material.opacity = m.userData.mo * k; } }
     const can = Math.exp(-3.2 * dt); let n = 0;
-    for (const s of lua) { if ((s.tuoi += dt) >= s.het) continue; s.v.multiplyScalar(can); s.v.y -= 6 * dt; s.p.addScaledVector(s.v, dt); const k = 1 - s.tuoi / s.het, toc = s.v.length(); _q.setFromUnitVectors(_z, _d.copy(s.v).multiplyScalar(1 / (toc || 1))); luaMesh.setMatrixAt(n, _m.compose(s.p, _q, _s.set(s.to * k + 0.1, s.to * k + 0.1, s.to * (0.35 + toc * 0.26) * (0.3 + 0.7 * k)))); luaMesh.setColorAt(n++, s.mau); }
+    for (const s of lua) { if ((s.tuoi += dt) >= s.het) continue; s.v.multiplyScalar(can); s.v.y -= 6 * dt; s.p.addScaledVector(s.v, dt); const k = (1 - s.tuoi / s.het) * satMat(s.p), toc = s.v.length(); if (k <= 0) continue; _q.setFromUnitVectors(_z, _d.copy(s.v).multiplyScalar(1 / (toc || 1))); luaMesh.setMatrixAt(n, _m.compose(s.p, _q, _s.set((s.to * k + 0.1) * satMat(s.p), (s.to * k + 0.1) * satMat(s.p), s.to * (0.35 + toc * 0.26) * (0.3 + 0.7 * k)))); luaMesh.setColorAt(n++, s.mau); }
     chot(luaMesh, n); n = 0;
-    for (const s of manh) { if ((s.tuoi += dt) >= s.het) continue; s.v.y -= 9.8 * dt; s.p.addScaledVector(s.v, dt); s.r.addScaledVector(s.w, dt); const k = Math.min(1, (1 - s.tuoi / s.het) * 3) * s.to; manhMesh.setMatrixAt(n, _m.compose(s.p, _q.setFromEuler(_e.set(s.r.x, s.r.y, s.r.z)), _s.setScalar(k))); manhMesh.setColorAt(n++, _c.setScalar(s.toi)); }
+    for (const s of manh) { if ((s.tuoi += dt) >= s.het) continue; s.v.y -= 9.8 * dt; s.p.addScaledVector(s.v, dt); s.r.addScaledVector(s.w, dt); const k = Math.min(1, (1 - s.tuoi / s.het) * 3) * s.to * satMat(s.p); if (k <= 0) continue; manhMesh.setMatrixAt(n, _m.compose(s.p, _q.setFromEuler(_e.set(s.r.x, s.r.y, s.r.z)), _s.setScalar(k))); manhMesh.setColorAt(n++, _c.setScalar(s.toi)); }
     chot(manhMesh, n);
     for (const f of chop) { if (!f.nen.visible) continue; const u = (f.tuoi += dt) / f.het; if (u >= 1) { f.nen.visible = f.sao.visible = false; continue; } const k = 0.45 + 0.55 * (1 - (1 - u) ** 3); f.nen.scale.setScalar(f.to * k * 0.85); f.sao.scale.setScalar(f.to * k); f.nen.material.opacity = 0.85 * (1 - u); f.sao.material.opacity = (1 - u) ** 1.4; }
     for (const v of vong) { if (v.tuoi >= v.het) continue; v.tuoi += dt; const u = v.tuoi / v.het; v.m.visible = u > 0 && u < 1; if (v.m.visible) { v.m.scale.setScalar(v.to * (0.12 + 0.88 * (1 - (1 - u) ** 2.6))); v.m.material.opacity = (1 - u) ** 1.3 * 0.9; } }
     for (const p of diem) { if (!p.sp.visible) continue; const u = (p.tuoi += dt) / 0.9; if (u >= 1) { p.sp.visible = false; continue; } const bat = u < 0.14 ? 0.7 + u * 3 : 1.12 - Math.min(0.12, (u - 0.14) * 0.6); p.sp.position.y = p.y + u * p.to * 1.1; p.sp.scale.set(p.to * 2.67 * bat, p.to * bat, 1); p.sp.material.opacity = u < 0.6 ? 1 : (1 - u) / 0.4; }
+    if (critPop.sp.visible) {
+      critPop.tuoi += dt;
+      if (critPop.tuoi >= 0.75) {
+        critPop.sp.visible = false;
+      } else {
+        critPop.nay = Math.max(0, critPop.nay - dt * 6.5);
+        const bat = 1 + Math.sin(critPop.nay * Math.PI) * 0.28;
+        const drift = Math.min(0.6, critPop.tuoi) * critPop.to * 0.55;
+        critPop.sp.position.y = critPop.baseY + drift;
+        critPop.sp.scale.set(critPop.to * 2.67 * bat, critPop.to * bat, 1);
+        critPop.sp.material.opacity = critPop.tuoi < 0.55 ? 1 : (0.75 - critPop.tuoi) / 0.20;
+      }
+    }
   }
 
   function reset() {
     for (const h of hen) h.con = 0; for (const t of tiaPlasma) t.g.visible = false; for (const x of [...lua, ...manh]) x.tuoi = 99;
-    for (const f of chop) f.nen.visible = f.sao.visible = false; for (const v of vong) { v.tuoi = 99; v.m.visible = false; } for (const p of diem) p.sp.visible = false;
-    for (const x of [luaMesh, manhMesh, danLoi, danQuang, danNen]) chot(x, 0);
+    for (const f of chop) f.nen.visible = f.sao.visible = false; for (const v of vong) { v.tuoi = 99; v.m.visible = false; } for (const p of diem) p.sp.visible = false; for (const n of NHAN) n.sp.visible = false;
+    critPop.sp.visible = false;
+    critPop.tuoi = 9;
+    critPop.nay = 0;
+    critPop.lastDmg = -1;
+    tuoiRong = 0;
+    for (const x of [luaMesh, manhMesh, danLoi, danQuang, danNen, danLua]) chot(x, 0);
   }
-  return { spawnTracer, syncBolts, spawnHitSparks, spawnDroneExplosion, spawnBoltPop, spawnEnemyMuzzle, spawnScore, update, reset };
+  return { spawnTracer, syncBolts, spawnHitSparks, spawnDroneExplosion, spawnBoltPop, spawnEnemyMuzzle, spawnScore, spawnCrit, nhanRong, update, reset };
 }

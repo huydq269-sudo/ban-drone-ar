@@ -5,19 +5,28 @@ import { createCamera } from './core/camera.js';
 import { createView } from './view/view.js';
 import { createAudio } from './audio.js';
 import { createUI } from './ui.js';
+import { createDoiMay } from './doi-may.js';
 
 const ui = createUI();
-const game = createGame();
-const { state } = game;
+const mot = createGame();
+let game = mot;
+let { state } = game;
 const orientation = createOrientation();
 const cameraFeed = createCamera(document.getElementById('cam'));
 const BEST_KEY = 'ban-drone-ar.best';
+const BEST_DOI = 'ban-drone-ar.best-doi';
 const FIRE_INTERVAL = 0.14;
+const query = new URLSearchParams(location.search);
+const dot = query.get('dot');
+const startWave = /^(?:[1-9]|10)$/.test(dot) ? Number(dot) : 1;
 
-try {
-  const stored = Number(localStorage.getItem(BEST_KEY));
-  if (Number.isFinite(stored) && stored >= 0) state.best = Math.floor(stored);
-} catch { /* Storage can be disabled. */ }
+function readBest(key) {
+  try {
+    const stored = Number(localStorage.getItem(key));
+    return Number.isFinite(stored) && stored >= 0 ? Math.floor(stored) : 0;
+  } catch { return 0; /* Storage can be disabled. */ }
+}
+state.best = readBest(BEST_KEY);
 
 function boot() {
   let view;
@@ -100,6 +109,8 @@ function boot() {
     direction.set(0, 0, -1).applyQuaternion(view.camera.quaternion);
   }
 
+  function doiGame(g) { game = g; state = g.state; }
+
   function eventPan(ev) {
     if (!Number.isFinite(ev.x)) return 0;
     relative.set(ev.x, ev.y, ev.z).applyQuaternion(inverse);
@@ -123,7 +134,11 @@ function boot() {
   function deliverEvents() {
     for (const ev of game.drainEvents()) {
       view.handleEvent(ev);
-      audio.handleEvent(ev, eventPan(ev));
+      if (ev.type === 'banShot') continue; // may cua dong doi da keu ngay ben canh
+      const own = !ev.ban;
+      if (own || ev.type === 'droneDown') audio.handleEvent(ev, eventPan(ev));
+      if (!own) continue;
+      if (ev.type === 'guc') { stopControls(); vibrate(200); }
       if (ev.type === 'playerHit') {
         ui.handleEvent({ ...ev, angle: Math.atan2(relative.x, -relative.z) });
         vibrate(55);
@@ -131,14 +146,20 @@ function boot() {
         ui.handleEvent(ev);
       }
       if (ev.type === 'shot' && ev.hit) vibrate(12);
+      if (ev.type === 'dragonBreath') vibrate(65);
+      if (ev.type === 'dragonPart') vibrate(85);
+      if (ev.type === 'dragonPhase') vibrate(110);
       if (ev.type === 'gameOver') {
         toast.style.display = 'none';
         stopControls();
         releaseWakeLock();
-        try { localStorage.setItem(BEST_KEY, String(state.best)); } catch { /* Optional storage. */ }
+        doi.ghiKet(ev);
+        if (startWave === 1) {
+          try { localStorage.setItem(doi.trongTran ? BEST_DOI : BEST_KEY, String(state.best)); } catch { /* Optional storage. */ }
+        }
         ui.showScreen('over', {
-          score: ev.score, best: ev.best, newBest: ev.newBest, wave: state.wave,
-          kills: state.kills, accuracy: state.shots ? state.hits / state.shots : 0,
+          score: ev.score, best: ev.best, newBest: ev.newBest, wave: state.wave, won: ev.won,
+          kills: state.ban ? `${state.kills} + ${state.ban.kills}` : state.kills, accuracy: state.shots ? state.hits / state.shots : 0,
         });
       }
     }
@@ -169,51 +190,67 @@ function boot() {
     });
   }
 
-  async function startMatch() {
-    if (loading) return;
-    loading = true;
+  /** Xin quyen camera, cam bien va mo tieng. Phai goi ngay trong cu cham. */
+  async function openDevices() {
     stopControls();
-    // Both permission prompts and WebAudio unlock originate from the tap.
     const permission = orientation.requestPermission();
     audio.unlock();
     ui.showScreen('loading');
-    const camera = cameraAvailable || cameraFeed.start();
+    const results = await Promise.all([permission, cameraOrSkip(cameraAvailable || cameraFeed.start())]);
+    cameraAvailable = results[1];
+  }
+
+  function enterMatch(options) {
+    view.reset();
+    view.setAllySide?.(doi.phia);
+    game.start(options);
+    orientation.beginMatch();
+    orientationNotice = false;
+    updateCamera(0);
+    ui.showScreen('hud');
+    if (!cameraAvailable) notice('Không có camera. Trò chơi sẽ dùng nền tối.');
+    deliverEvents();
+    if (document.hidden) pause();
+    else holdWakeLock();
+  }
+
+  async function startMatch() {
+    if (loading) return;
+    if (doi.dang && doi.choiLai()) return;
+    loading = true;
+    doi.roi();
+    doiGame(mot);
     try {
-      const results = await Promise.all([permission, cameraOrSkip(camera)]);
-      cameraAvailable = results[1];
-      view.reset();
-      game.start();
-      orientation.beginMatch();
-      orientationNotice = false;
-      updateCamera(0);
-      ui.showScreen('hud');
-      if (!cameraAvailable) notice('Không có camera. Trò chơi sẽ dùng nền tối.');
-      deliverEvents();
-      if (document.hidden) pause();
-      else holdWakeLock();
+      await openDevices();
+      enterMatch({ wave: startWave });
     } finally {
       loading = false;
     }
   }
 
-  function pause() {
+  function pause(remote = false) {
     if (state.phase !== 'playing') return;
     game.pause();
+    if (remote !== true) doi.dung();
     toast.style.display = 'none';
     stopControls();
     releaseWakeLock();
     ui.showScreen('paused');
   }
 
-  function resume() {
-    if (state.phase !== 'paused' || document.hidden) return;
+  function resume(remote = false) {
+    if (state.phase !== 'paused' || document.hidden) return false;
     audio.unlock();
     game.resume();
+    if (remote !== true) doi.tiep();
     ui.showScreen('hud');
     holdWakeLock();
+    return true;
   }
 
   function home() {
+    doi.roi();
+    doiGame(mot);
     stopControls();
     releaseWakeLock();
     state.phase = 'menu';
@@ -239,6 +276,19 @@ function boot() {
   }
 
   function fireUp() { firing = false; }
+
+  const doi = createDoiMay({
+    dotDau: startWave,
+    docKyLuc: () => readBest(BEST_DOI),
+    moThietBi: openDevices,
+    vaoTran: enterMatch,
+    doiGame,
+    dungLai: (remote) => { if (remote) pause(true); else { stopControls(); toast.style.display = 'none'; } },
+    choiTiep: () => resume(true),
+    veNha: home,
+    baoTin: notice,
+    manHinh: ui.showScreen,
+  });
   ui.on('start', startMatch);
   ui.on('restart', startMatch);
   ui.on('pause', pause);
@@ -334,16 +384,20 @@ function boot() {
       game.step(dt);
       deliverEvents();
       updateAim();
+    } else if (state.phase === 'over') {
+      deliverEvents(); // may khach nhan tin het tran qua mang, ngoai game.step
     }
     ui.update(state, aimInfo);
+    doi.hud(state);
     view.render(state, dt);
     requestAnimationFrame(frame);
   }
 
-  if (new URLSearchParams(location.search).get('debug') === '1') {
-    window.__game = { game, view, ui, look(yawRad, pitchRad) { orientation.look(yawRad, pitchRad); updateCamera(0); } };
+  if (query.get('debug') === '1') {
+    window.__game = { get game() { return game; }, view, ui, doi, look(yawRad, pitchRad) { orientation.look(yawRad, pitchRad); updateCamera(0); } };
   }
   ui.showScreen('menu');
+  doi.moBangLink(query.get('phong'));
   requestAnimationFrame(frame);
 }
 
