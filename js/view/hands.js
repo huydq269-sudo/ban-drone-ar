@@ -10,16 +10,16 @@ const kep = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const doan = (t, a, b) => kep((t - a) / (b - a));
 const em = (x) => x * x * (3 - 2 * x);
 
-function napAnh(ten) {
-  const tex = new THREE.TextureLoader().load(new URL(`../../assets/${ten}`, import.meta.url).href);
+function napAnh(url) {
+  const tex = new THREE.TextureLoader().load(url);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;
 }
 
-function taoLopTay(ten, w, h, order, z) {
+function taoLopTay(url, w, h, order, z) {
   const mat = new THREE.MeshBasicMaterial({
-    map: napAnh(ten),
+    map: napAnh(url),
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
@@ -60,13 +60,13 @@ export function buildHands(kit, sung) {
 
   const gTrai = new THREE.Group();
   const cangTrai = new THREE.Group();
-  const lopTrai = taoLopTay('sung-tay-trai.webp', L_W, L_H, 3, 0.012);
+  const lopTrai = taoLopTay(new URL('../../assets/sung-tay-trai.webp', import.meta.url).href, L_W, L_H, 3, 0.012);
   lopTrai.mesh.position.set(L_OFF_X, L_OFF_Y, 0.012);
   gTrai.add(lopTrai.mesh);
   cha.add(gTrai, cangTrai);
 
   const gTraiNap = new THREE.Group();
-  const lopTraiNap = taoLopTay('sung-tay-trai-nap.webp', LN_W, LN_H, 4, 0.016);
+  const lopTraiNap = taoLopTay(new URL('../../assets/sung-tay-trai-nap.webp', import.meta.url).href, LN_W, LN_H, 4, 0.016);
   lopTraiNap.mesh.position.set(LN_OFF_X, LN_OFF_Y, 0.016);
   gTraiNap.add(lopTraiNap.mesh);
   gTraiNap.visible = false;
@@ -74,7 +74,7 @@ export function buildHands(kit, sung) {
 
   const gPhai = new THREE.Group();
   const cangPhai = new THREE.Group();
-  const lopPhai = taoLopTay('sung-tay-phai.webp', R_W, R_H, 5, 0.020);
+  const lopPhai = taoLopTay(new URL('../../assets/sung-tay-phai.webp', import.meta.url).href, R_W, R_H, 5, 0.020);
   lopPhai.mesh.position.set(R_OFF_X, R_OFF_Y, 0.020);
   gPhai.add(lopPhai.mesh);
   cha.add(gPhai, cangPhai);
@@ -84,18 +84,12 @@ export function buildHands(kit, sung) {
 
   const tam = new THREE.Vector3();
   const tam2 = new THREE.Vector3();
-  const _fg = new THREE.Vector3(A.foregrip.x, A.foregrip.y, 0);
-  const _chg = new THREE.Vector3(A.charge.x, A.charge.y, 0);
+  const _fg = new THREE.Vector3();
+  const _chg = new THREE.Vector3();
   const _magHold = new THREE.Vector3();
 
-  // Nam vao nua duoi cua bang dan / trong dan / binh nang luong tuy theo khau dang cam
   function theoPin(pin, ra) {
-    const lech = sung.magHoldOffset;
-    ra.set(
-      pin.position.x + (lech ? lech.x : 0),
-      pin.position.y + (lech ? lech.y : -0.020),
-      0
-    );
+    ra.set(pin.position.x, pin.position.y - 0.020, 0);
     return ra;
   }
 
@@ -105,7 +99,7 @@ export function buildHands(kit, sung) {
     const tx = tre ? kep(tre.z || 0, -0.025, 0.025) * 0.28 : 0;
     const ty = tre ? kep(tre.x || 0, -0.025, 0.025) * 0.28 : 0;
 
-    // Doc dong diem neo tu sung de doi sung (vd: dai bac dich tay cam truoc) cap nhat ngay
+    // Doc diem neo truc tiep de khop khi doi qua lai 4 khau sung
     _fg.set(A.foregrip.x, A.foregrip.y, 0);
     _chg.set(A.charge.x, A.charge.y, 0);
 
@@ -120,7 +114,6 @@ export function buildHands(kit, sung) {
       gTrai.rotation.set(0, 0, tx * 0.35);
       lopTrai.mat.opacity = 1;
     } else if (t < 0.15) {
-      // Dua tay trai tu tay cam truoc toi bang dan cu
       const u = em(doan(t, 0.015, 0.145));
       theoPin(sung.pinCu, _magHold);
       tam.lerpVectors(_fg, _magHold, u);
@@ -132,14 +125,12 @@ export function buildHands(kit, sung) {
       lopTraiNap.mat.opacity = 1;
       gTraiNap.rotation.set(0, 0, -0.08 * (1 - u));
     } else if (t < 0.28) {
-      // Rut bang cu xuong
       gTrai.visible = false;
       gTraiNap.visible = true;
       theoPin(sung.pinCu, _magHold);
       gTraiNap.position.copy(_magHold);
       gTraiNap.rotation.set(0, 0, sung.pinCu.rotation.z * 0.35);
     } else if (t < 0.36) {
-      // Tha bang cu, chuyen sang don bang moi
       const u = em(doan(t, 0.28, 0.36));
       theoPin(sung.pinCu, tam);
       theoPin(sung.pinMoi, tam2);
@@ -148,14 +139,12 @@ export function buildHands(kit, sung) {
       gTraiNap.position.lerpVectors(tam, tam2, u);
       gTraiNap.rotation.set(0, 0, -0.05 * u);
     } else if (t < 0.665) {
-      // Dua bang moi len va dong manh vao khe o t = 0.64
       gTrai.visible = false;
       gTraiNap.visible = true;
       theoPin(sung.pinMoi, _magHold);
       gTraiNap.position.copy(_magHold);
       gTraiNap.rotation.set(0, 0, sung.pinMoi.rotation.z * 0.35);
     } else if (t < 0.725) {
-      // Nho tay len can keo khoa nong
       const u = em(doan(t, 0.665, 0.72));
       theoPin(sung.pinMoi, tam);
       gTrai.visible = false;
@@ -164,14 +153,12 @@ export function buildHands(kit, sung) {
       gTraiNap.position.x -= Math.sin(u * Math.PI) * 0.035;
       gTraiNap.rotation.set(0, 0, 0.06 * u);
     } else if (t < 0.79) {
-      // Keo khoa nong ve sau mot nhip sac net
       const pull = 1 - (1 - doan(t, 0.725, 0.785)) ** 2;
       gTrai.visible = false;
       gTraiNap.visible = true;
       gTraiNap.position.set(_chg.x + pull * 0.052, _chg.y - pull * 0.016, 0);
       gTraiNap.rotation.set(0, 0, 0.06);
     } else {
-      // Quay lai nam tay cam truoc
       const u = em(doan(t, 0.79, 0.93));
       tam.set(_chg.x + 0.052, _chg.y - 0.016, 0);
       gTrai.visible = u >= 0.55;

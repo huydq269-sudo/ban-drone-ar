@@ -30,8 +30,15 @@ const NGANG = {
   traiNap: [-0.24, -0.82, -1.1],
   phaiNap: [0.56, -0.80, -1.1],
 };
+const SUNG_HOP_LE = { truong: true, hoacai: true, may: true, phao: true };
+const THONG_SO_BAN = {
+  truong: { giat: 1.0, chopW: 0.40, chopH: 0.40, quang: 0.30, mau: 0xff7a1e, tim: false, khoi: 1.0, vo: true, voScale: 1.0, voY: 1.0, voHot: 0xffe48a, voCool: 0xd69f38 },
+  hoacai: { giat: 1.6, chopW: 0.64, chopH: 0.40, quang: 0.46, mau: 0xff6210, tim: false, khoi: 1.35, vo: true, voScale: 1.42, voY: 1.05, voHot: 0xff3b28, voCool: 0xb8100c },
+  may: { giat: 0.5, chopW: 0.26, chopH: 0.26, quang: 0.19, mau: 0xffba32, tim: false, khoi: 0.75, vo: true, voScale: 0.72, voY: 0.72, voHot: 0xffe48a, voCool: 0xd69f38 },
+  phao: { giat: 2.0, chopW: 0.60, chopH: 0.60, quang: 0.48, mau: 0xaa44ff, tim: true, khoi: 1.45, vo: false, voScale: 1.0, voY: 1.0, voHot: 0xffffff, voCool: 0xffffff },
+};
 const DOI_HA = 0.12;
-const DOI_LEN = 0.18;
+const DOI_TONG = 0.30;
 
 const rad = THREE.MathUtils.degToRad;
 const mix = THREE.MathUtils.lerp;
@@ -42,16 +49,9 @@ const _m = new THREE.Matrix4();
 const _s = new THREE.Vector3();
 const _v = new THREE.Vector3();
 const _c = new THREE.Color();
-const _voDongHot = new THREE.Color(0xffe07a);
-const _voDongCool = new THREE.Color(0xd49b32);
-const _voDoHot = new THREE.Color(0xff3e2c);
-const _voDoCool = new THREE.Color(0xb81814);
+const _cCool = new THREE.Color();
 
-// Ba nac mau tu loi ra ria: lua cam cua sung dan, lua tim cua dai bac
-const LUA_CAM = ['255,236,156', '255,116,22', '255,70,8'];
-const LUA_TIM = ['224,196,255', '146,62,255', '104,24,255'];
-
-function taoAnhLua(kieu, mau = LUA_CAM) {
+function taoAnhLua(kieu, tim = false) {
   const S = 256;
   const c = document.createElement('canvas');
   c.width = c.height = S;
@@ -62,10 +62,17 @@ function taoAnhLua(kieu, mau = LUA_CAM) {
     g.translate(m, m);
     g.rotate(ang);
     const gr = g.createLinearGradient(0, 0, len, 0);
-    gr.addColorStop(0.0, 'rgba(255,255,250,1)');
-    gr.addColorStop(0.28, `rgba(${mau[0]},0.96)`);
-    gr.addColorStop(0.62, `rgba(${mau[1]},0.78)`);
-    gr.addColorStop(1.0, `rgba(${mau[2]},0)`);
+    if (tim) {
+      gr.addColorStop(0.0, 'rgba(255,248,255,1)');
+      gr.addColorStop(0.28, 'rgba(222,165,255,0.96)');
+      gr.addColorStop(0.62, 'rgba(148,48,255,0.82)');
+      gr.addColorStop(1.0, 'rgba(92,10,200,0)');
+    } else {
+      gr.addColorStop(0.0, 'rgba(255,255,250,1)');
+      gr.addColorStop(0.28, 'rgba(255,236,156,0.96)');
+      gr.addColorStop(0.62, 'rgba(255,116,22,0.78)');
+      gr.addColorStop(1.0, 'rgba(255,70,8,0)');
+    }
     g.fillStyle = gr;
     g.beginPath();
     g.moveTo(-w * 0.25, -w * 0.45);
@@ -79,10 +86,17 @@ function taoAnhLua(kieu, mau = LUA_CAM) {
   };
   g.globalCompositeOperation = 'lighter';
   const core = g.createRadialGradient(m, m, 0, m, m, 76);
-  core.addColorStop(0.0, 'rgba(255,255,255,1)');
-  core.addColorStop(0.32, `rgba(${mau[0]},0.92)`);
-  core.addColorStop(0.65, `rgba(${mau[1]},0.45)`);
-  core.addColorStop(1.0, `rgba(${mau[2]},0)`);
+  if (tim) {
+    core.addColorStop(0.0, 'rgba(255,245,255,1)');
+    core.addColorStop(0.32, 'rgba(210,145,255,0.92)');
+    core.addColorStop(0.65, 'rgba(130,36,245,0.52)');
+    core.addColorStop(1.0, 'rgba(72,0,180,0)');
+  } else {
+    core.addColorStop(0.0, 'rgba(255,255,255,1)');
+    core.addColorStop(0.32, 'rgba(255,240,162,0.92)');
+    core.addColorStop(0.65, 'rgba(255,120,24,0.45)');
+    core.addColorStop(1.0, 'rgba(255,60,0,0)');
+  }
   g.fillStyle = core;
   g.fillRect(0, 0, S, S);
   if (kieu === 0) {
@@ -121,7 +135,7 @@ function taoAnhKhoi() {
   return tex;
 }
 
-/** Sung cam tay: doi sung, giat, ngam, tre theo tay xoay, lua dau nong, khoi, hat vo, thay pin. onCue(ten) bao tung nhip thay pin de phat tieng va rung. */
+/** Sung cam tay 4 khau: doi sung 0,30s, giat rieng tung khau, lua dau nong, khoi, hat vo (do/dong nho/khong vo), thay dan 0,19/0,64/0,69/0,80. */
 export function createGun(kit, onCue) {
   const sung = buildGun(kit);
   const tay = buildHands(kit, sung);
@@ -130,9 +144,8 @@ export function createGun(kit, onCue) {
   const kP = [0, 0, 0];
   root.add(sung.group);
 
-  // 3 dang lua dau nong + khoi mong tao san luc khoi dong
-  const flashTex = [taoAnhLua(0), taoAnhLua(1), taoAnhLua(2)];
-  const flashTim = taoAnhLua(1, LUA_TIM);
+  const flashTex = [taoAnhLua(0, false), taoAnhLua(1, false), taoAnhLua(2, false)];
+  const flashTimTex = [taoAnhLua(0, true), taoAnhLua(1, true), taoAnhLua(2, true)];
   const smokeTex = taoAnhKhoi();
 
   const chop1 = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -147,7 +160,6 @@ export function createGun(kit, onCue) {
   }));
   const chop2 = new THREE.Sprite(new THREE.SpriteMaterial({
     map: flashTex[0],
-    color: 0xffffff,
     transparent: true,
     opacity: 0.98,
     depthWrite: false,
@@ -160,7 +172,6 @@ export function createGun(kit, onCue) {
   chop1.visible = chop2.visible = false;
   sung.muzzlePoint.add(chop1, chop2);
 
-  // Nhom khoi mong 8 cum tan trong 0.55 giay
   const N_KHOI = 8;
   const khoiMesh = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(1, 1),
@@ -180,11 +191,11 @@ export function createGun(kit, onCue) {
   khoiMesh.visible = false;
   khoiMesh.count = 0;
   root.add(khoiMesh);
-  const khois = Array.from({ length: N_KHOI }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), rot: 0, w: 0, tuoi: 9, het: 0.55 }));
+  const khois = Array.from({ length: N_KHOI }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), rot: 0, w: 0, tuoi: 9, het: 0.55, sc: 1 }));
   let iKhoi = 0;
 
-  // Nhom co dinh 24 vo dan (du cho sung may 12 phat/giay), dung chung 1 InstancedMesh nhung doi mau va co theo khau
-  const N_VO = 24;
+  // Color vat lieu trang de mau tung vo (dong vang / do hoa cai / dong nho) hien dung qua setColorAt
+  const N_VO = 12;
   const voGeo = mergeGeometries([
     bakePart(new THREE.CylinderGeometry(0.0074, 0.0074, 0.0032, 10), { pos: [0, -0.0155, 0] }),
     bakePart(new THREE.CylinderGeometry(0.0052, 0.0052, 0.0026, 10), { pos: [0, -0.0128, 0] }),
@@ -193,10 +204,10 @@ export function createGun(kit, onCue) {
   ]);
   const voMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    metalness: 0.80,
-    roughness: 0.22,
-    emissive: 0x3a0e02,
-    emissiveIntensity: 0.22,
+    metalness: 0.88,
+    roughness: 0.18,
+    emissive: 0x3a1004,
+    emissiveIntensity: 0.20,
     envMap: kit.envMap,
     envMapIntensity: 1.75,
     depthTest: false,
@@ -205,7 +216,7 @@ export function createGun(kit, onCue) {
   voMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   voMesh.frustumCulled = false;
   voMesh.renderOrder = 7;
-  for (let i = 0; i < N_VO; i++) voMesh.setColorAt(i, _voDongHot);
+  voMesh.setColorAt(0, _c.setHex(0xffe48a));
   voMesh.visible = false;
   voMesh.count = 0;
   root.add(voMesh);
@@ -214,11 +225,12 @@ export function createGun(kit, onCue) {
     v: new THREE.Vector3(),
     r: new THREE.Vector3(),
     w: new THREE.Vector3(),
-    sc: 1,
-    hot: _voDongHot,
-    cool: _voDongCool,
     tuoi: 9,
     het: 0.65,
+    sc: 1,
+    sy: 1,
+    hot: 0xffe48a,
+    cool: 0xd69f38,
   }));
   let iVo = 0;
 
@@ -238,25 +250,19 @@ export function createGun(kit, onCue) {
   let treZ = 0;
   let treDz = 0;
   let dangHien = false;
-  let daInitSung = false;
-  let maHien = 'truong';
-  let maDich = 'truong';
-  let doiPha = 0; // 0: yen, 1: ha khau cu (0.12s), 2: nang khau moi (0.18s)
+  let daKhoiTao = false;
+  let sungHienTai = 'truong';
+  let sungHienThi = 'truong';
+  let sungBan = 'truong';
+  let dangDoi = false;
   let doiT = 0;
-  let cfgHien = sung.layCauHinh('truong');
-  let flashCfg = cfgHien;
-
+  let dangNapTruoc = false;
   const truoc = new THREE.Quaternion();
   const treObj = { x: 0, z: 0, dz: 0 };
-  const sungOpts = {
-    firing: false,
-    ads: false,
-    dan: 1,
-    nap: null,
-    coPull: 0,
-    chuDong: true,
-    su: onCue,
-  };
+
+  function chuanTen(ten) {
+    return SUNG_HOP_LE[ten] ? ten : 'truong';
+  }
 
   function pointToRootLocal(obj, ra) {
     root.updateMatrixWorld(true);
@@ -272,75 +278,12 @@ export function createGun(kit, onCue) {
     lechX = t * -bo.pos[2] * (aspect - bo.aspect) * 0.55;
   }
 
-  function doiHinhNgay(ma) {
-    cfgHien = sung.setSung(ma);
-    maHien = cfgHien.ma;
-    flashCfg = cfgHien;
-  }
-
   function update(state, dt, camera) {
     root.visible = state.phase !== 'menu';
     dangHien = root.visible;
     if (!root.visible) return;
     const dts = Math.min(Math.max(dt || 0, 0), 0.1);
     time += dts;
-
-    // Doc state.sung moi khung hinh; khung dau va sau reset() hien ngay khong dien canh doi
-    const maMong = sung.layCauHinh(state.sung).ma;
-    if (!daInitSung) {
-      daInitSung = true;
-      maDich = maMong;
-      doiPha = 0;
-      doiT = 0;
-      doiHinhNgay(maMong);
-    } else if (maMong !== maDich) {
-      maDich = maMong;
-      chop = 0;
-      if (doiPha === 0) {
-        if (maDich !== maHien) {
-          doiPha = 1;
-          doiT = 0;
-        }
-      } else if (doiPha === 1) {
-        if (maDich === maHien) {
-          doiPha = 2;
-          doiT = 1 - doiT;
-        }
-      } else if (doiPha === 2) {
-        if (maDich !== maHien) {
-          doiPha = 1;
-          doiT = 1 - doiT;
-        }
-      }
-    }
-
-    if (doiPha === 1) {
-      doiT += dts / DOI_HA;
-      if (doiT >= 1) {
-        const du = (doiT - 1) * DOI_HA;
-        doiHinhNgay(maDich);
-        doiPha = 2;
-        doiT = Math.min(1, du / DOI_LEN);
-        if (doiT >= 1) {
-          doiPha = 0;
-          doiT = 0;
-        }
-      }
-    } else if (doiPha === 2) {
-      if (maDich !== maHien) {
-        doiPha = 1;
-        doiT = 1 - doiT;
-      } else {
-        doiT += dts / DOI_LEN;
-        if (doiT >= 1) {
-          doiPha = 0;
-          doiT = 0;
-        }
-      }
-    }
-
-    const ha = doiPha === 1 ? doiT * doiT : doiPha === 2 ? (1 - doiT) * (1 - doiT) : 0;
-
     chop = Math.max(0, chop - dts * 20);
     coPull *= Math.exp(-26 * dts);
     khung *= Math.exp(-22 * dts);
@@ -348,7 +291,65 @@ export function createGun(kit, onCue) {
     treX *= Math.exp(-14 * dts);
     treZ *= Math.exp(-14 * dts);
     treDz *= Math.exp(-18 * dts);
-    ngam += ((state.aiming && doiPha === 0 ? 1 : 0) - ngam) * (1 - Math.exp(-12 * dts));
+    ngam += ((state.aiming ? 1 : 0) - ngam) * (1 - Math.exp(-12 * dts));
+
+    // Doc state.sung moi khung hinh; lan dau hoac sau reset thi hien ngay khong dien canh doi
+    const mucTieu = chuanTen(state.sung);
+    if (!daKhoiTao) {
+      daKhoiTao = true;
+      sungHienTai = sungHienThi = mucTieu;
+      dangDoi = false;
+      doiT = 0;
+      sung.datSung(mucTieu);
+    } else if (mucTieu !== sungHienTai) {
+      if (dangNapTruoc) {
+        sung.huyNap();
+        sungHienTai = sungHienThi = mucTieu;
+        sung.datSung(mucTieu);
+        dangDoi = false;
+        doiT = 0;
+        chop = 0;
+      } else {
+        sung.huyNap();
+        sungHienTai = mucTieu;
+        // Bam doi don dap: ha tiep tu cho dang dung, khong nhay ve vi tri cam san
+        if (!dangDoi) doiT = 0;
+        else if (doiT > DOI_HA) doiT = DOI_HA * (1 - (doiT - DOI_HA) / (DOI_TONG - DOI_HA)) ** 1.5;
+        dangDoi = true;
+        chop = 0;
+      }
+    }
+
+    let doiY = 0;
+    let doiZ = 0;
+    let doiRotZ = 0;
+    if (dangDoi) {
+      doiT += dts;
+      if (doiT < DOI_HA) {
+        const u = doiT / DOI_HA;
+        const e = u * u;
+        doiY = -0.52 * e;
+        doiZ = 0.10 * e;
+        doiRotZ = 0.24 * e;
+      } else if (doiT < DOI_TONG) {
+        if (sungHienThi !== sungHienTai) {
+          sungHienThi = sungHienTai;
+          sung.datSung(sungHienThi);
+        }
+        const u = (doiT - DOI_HA) / (DOI_TONG - DOI_HA);
+        const e = 1 - (1 - u) ** 3;
+        doiY = -0.52 * (1 - e);
+        doiZ = 0.10 * (1 - e);
+        doiRotZ = 0.24 * (1 - e);
+      } else {
+        dangDoi = false;
+        doiT = 0;
+        if (sungHienThi !== sungHienTai) {
+          sungHienThi = sungHienTai;
+          sung.datSung(sungHienThi);
+        }
+      }
+    }
 
     if (coTruoc && dts > 0) {
       _q.copy(truoc).invert().multiply(camera.quaternion);
@@ -362,38 +363,38 @@ export function createGun(kit, onCue) {
     lacX *= tat;
     lacY *= tat;
 
-    // Dang thay dan do ma doi sung thi bo canh thay dan ngay
-    const nap = state.reloading && doiPha === 0 ? kep(state.reloadT || 0, 0, 1) : null;
+    const nap = !dangDoi && state.reloading ? kep(state.reloadT || 0, 0, 1) : null;
+    dangNapTruoc = Boolean(state.reloading) && !dangDoi;
     const w = sung.reloadPose(nap);
-    const ban = chop > 0.02 && !(nap > 0.1) && doiPha === 0;
+    const ban = !dangDoi && chop > 0.02 && !(nap > 0.1);
     const g = sung.group;
     const p = bo.pos;
     const r = bo.rot;
     const n = bo.nap;
     const nr = bo.napRot;
-    const lui = cfgHien.lui;
-    const haY = (bo === DOC ? -0.72 : -0.58) * ha;
-    const haRz = (bo === DOC ? 0.34 : 0.28) * ha;
     const rung = Math.sin(time * 46) * dau;
 
     g.position.set(
-      mix(p[0] + lechX + bo.ngam[0] * ngam + lacX, n[0] + lechX * 0.4, w) + lui[0],
-      mix(p[1] + bo.ngam[1] * ngam + lacY - khung * 0.012, n[1], w) - dau * 0.02 + lui[1] + haY,
-      mix(p[2], n[2], w) + khung * 0.03 + lui[2]
+      mix(p[0] + lechX + bo.ngam[0] * ngam + lacX, n[0] + lechX * 0.4, w),
+      mix(p[1] + bo.ngam[1] * ngam + lacY - khung * 0.012, n[1], w) - dau * 0.02 + doiY,
+      mix(p[2], n[2], w) + khung * 0.03 + doiZ
     );
     g.rotation.set(
       mix(r[0], nr[0], w) + lacY * 0.35,
       mix(r[1], nr[1], w) - lacX * 0.35,
-      mix(r[2], nr[2], w) + rung * 0.04 - lacX * 0.65 + haRz,
+      mix(r[2], nr[2], w) + rung * 0.04 - lacX * 0.65 + doiRotZ,
       'YXZ'
     );
-
-    sungOpts.firing = ban;
-    sungOpts.ads = Boolean(state.aiming);
-    sungOpts.dan = (state.ammo || 0) / (state.magSize || 20);
-    sungOpts.nap = nap;
-    sungOpts.coPull = coPull;
-    sung.update(dts, time, sungOpts);
+    sung.update(dts, time, {
+      firing: ban,
+      ads: state.aiming,
+      dan: (state.ammo || 0) / (state.magSize || 20),
+      nap,
+      coPull,
+      chuDong: true,
+      sung: sungHienThi,
+      su: onCue,
+    });
 
     for (let i = 0; i < 3; i++) {
       const l = i ? 0 : lechX;
@@ -405,17 +406,19 @@ export function createGun(kit, onCue) {
     treObj.dz = treDz;
     tay.update(nap, kT, kP, coPull, treObj);
 
+    const tb = THONG_SO_BAN[sungBan] || THONG_SO_BAN.truong;
     chop1.visible = chop2.visible = ban;
     if (ban) {
-      const lua = flashCfg.lua;
       const s = (0.85 + 0.42 * chop) * (0.94 + 0.12 * Math.sin(time * 90));
-      chop2.scale.set(0.42 * s * lua.sx, 0.42 * s * lua.sy, 1);
-      chop2.material.rotation = lua.beNgang
-        ? ((shotIdx % 5) - 2) * 0.08 + (1 - chop) * 0.12
+      chop2.scale.set(tb.chopW * s, tb.chopH * s, 1);
+      chop2.material.rotation = tb.chopW > tb.chopH * 1.2
+        ? (shotIdx % 2 === 0 ? 0.06 : -0.06)
         : (shotIdx * 1.15) + (1 - chop) * 0.55;
       chop2.material.opacity = kep(0.58 + 0.50 * chop, 0, 1);
-      chop1.scale.set(0.32 * s * lua.sx, 0.32 * s * lua.sy, 1);
-      chop1.material.opacity = kep(0.46 + 0.38 * chop, 0, 1) * (lua.nenTrang ? 0.55 : 1);
+      chop1.scale.set(tb.quang * s, tb.quang * s, 1);
+      chop1.material.map = tb.tim ? kit.textures.glowWhite : kit.textures.glowOrange; // nen cam nhan mau tim ra do
+      chop1.material.color.setHex(tb.mau);
+      chop1.material.opacity = kep(0.46 + 0.38 * chop, 0, 1);
     }
 
     let nKhoi = 0;
@@ -429,7 +432,7 @@ export function createGun(kit, onCue) {
       k.v.z *= Math.exp(-2.2 * dts);
       k.rot += k.w * dts;
       const u = k.tuoi / k.het;
-      const sz = mix(0.08, 0.28, u) * (1 - u * 0.20);
+      const sz = mix(0.08, 0.28, u) * k.sc * (1 - u * 0.20);
       _q.setFromAxisAngle(_v.set(0, 0, 1), k.rot);
       khoiMesh.setMatrixAt(nKhoi++, _m.compose(k.p, _q, _s.set(sz, sz, 1)));
     }
@@ -458,10 +461,11 @@ export function createGun(kit, onCue) {
       vo.p.addScaledVector(vo.v, dts);
       vo.r.addScaledVector(vo.w, dts);
       const u = vo.tuoi / vo.het;
-      const sc = (u > 0.8 ? 1 - (u - 0.8) / 0.2 : 1) * vo.sc;
+      const sc = u > 0.8 ? 1 - (u - 0.8) / 0.2 : 1;
       _q.setFromEuler(_e.set(vo.r.x, vo.r.y, vo.r.z));
-      voMesh.setMatrixAt(nVo, _m.compose(vo.p, _q, _s.setScalar(sc)));
-      voMesh.setColorAt(nVo++, _c.copy(vo.hot).lerp(vo.cool, Math.min(1, u * 1.4)));
+      voMesh.setMatrixAt(nVo, _m.compose(vo.p, _q, _s.set(vo.sc * sc, vo.sy * sc, vo.sc * sc)));
+      _c.setHex(vo.hot).lerp(_cCool.setHex(vo.cool), Math.min(1, u * 1.4));
+      voMesh.setColorAt(nVo++, _c);
     }
     voMesh.count = nVo;
     voMesh.visible = nVo > 0;
@@ -472,23 +476,31 @@ export function createGun(kit, onCue) {
   }
 
   function triggerShot(ev) {
-    const cfg = sung.layCauHinh(ev?.sung || maHien);
-    flashCfg = cfg;
+    const ten = ev && SUNG_HOP_LE[ev.sung] ? ev.sung : sungHienTai;
+    if (!dangDoi && ten !== sungHienThi) {
+      sungHienTai = sungHienThi = ten;
+      sung.datSung(ten);
+    }
+    const tb = THONG_SO_BAN[ten];
+    sungBan = ten;
     chop = 1;
     coPull = 1;
     shotIdx++;
     const amp = mix(1.0, 0.40, ngam);
-    sung.triggerRecoil(amp * cfg.giat);
-    chop2.material.map = cfg.lua.nenTrang ? flashTim : flashTex[shotIdx % flashTex.length];
-    chop1.material.map = cfg.lua.nenTrang ? kit.textures.glowWhite : kit.textures.glowOrange;
-    chop1.material.color.setHex(cfg.lua.mauNen);
-    chop2.material.color.setHex(cfg.lua.mauTia);
+    sung.triggerRecoil(amp * tb.giat, ten);
+    const boAnh = tb.tim ? flashTimTex : flashTex;
+    chop2.material.map = boAnh[shotIdx % boAnh.length];
 
     const dir = shotIdx % 2 === 0 ? -1 : 1;
-    const ampTay = amp * Math.min(1.5, cfg.giat);
-    treX = kep(treX - 0.025 * ampTay, -0.025, 0.025);
-    treZ = kep(treZ + dir * 0.020 * ampTay, -0.025, 0.025);
-    treDz = kep(treDz - 0.005 * ampTay, -0.008, 0.008);
+    if (ten === 'may') {
+      treX = kep(treX + dir * 0.006 * amp, -0.012, 0.012);
+      treZ = kep(treZ + dir * 0.008 * amp, -0.012, 0.012);
+      treDz = kep(treDz - 0.002 * amp, -0.004, 0.004);
+    } else {
+      treX = kep(treX - 0.025 * amp * Math.min(1.3, tb.giat), -0.025, 0.025);
+      treZ = kep(treZ + dir * 0.020 * amp * Math.min(1.3, tb.giat), -0.025, 0.025);
+      treDz = kep(treDz - 0.005 * amp, -0.008, 0.008);
+    }
 
     if (dangHien) {
       pointToRootLocal(sung.muzzlePoint, _v);
@@ -502,9 +514,10 @@ export function createGun(kit, onCue) {
         k.w = (Math.random() - 0.5) * 2.4;
         k.tuoi = -0.030 - i * 0.015;
         k.het = 0.55;
+        k.sc = tb.khoi;
       }
 
-      if (cfg.vo.co) {
+      if (tb.vo) {
         pointToRootLocal(sung.ejectPoint, _v);
         const vo = vos[iVo = (iVo + 1) % N_VO];
         vo.p.copy(_v);
@@ -515,13 +528,17 @@ export function createGun(kit, onCue) {
           -0.05 + Math.random() * 0.15
         );
         vo.r.set(Math.random() * 6.283, Math.random() * 6.283, Math.random() * 6.283);
-        vo.w.set((Math.random() < 0.5 ? -1 : 1) * (18 + Math.random() * 10), (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 10), (Math.random() < 0.5 ? -1 : 1) * (12 + Math.random() * 8));
-        vo.sc = cfg.vo.tiLe;
-        const doMau = cfg.vo.mau === 'do';
-        vo.hot = doMau ? _voDoHot : _voDongHot;
-        vo.cool = doMau ? _voDoCool : _voDongCool;
+        vo.w.set(
+          (Math.random() < 0.5 ? -1 : 1) * (18 + Math.random() * 10),
+          (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 10),
+          (Math.random() < 0.5 ? -1 : 1) * (12 + Math.random() * 8)
+        );
         vo.tuoi = 0;
         vo.het = 0.65;
+        vo.sc = tb.voScale;
+        vo.sy = tb.voY;
+        vo.hot = tb.voHot;
+        vo.cool = tb.voCool;
       }
     }
   }
@@ -540,25 +557,24 @@ export function createGun(kit, onCue) {
     triggerHitFlinch() {
       dau = 1;
     },
-    getMuzzleWorldPosition: (v) => {
-      sung.muzzlePoint.updateWorldMatrix(true, false);
-      return sung.muzzlePoint.getWorldPosition(v);
-    },
+    getMuzzleWorldPosition: (v) => sung.muzzlePoint.getWorldPosition(v),
     reset() {
       chop = khung = dau = lacX = lacY = ngam = coPull = treX = treZ = treDz = 0;
       shotIdx = 0;
       coTruoc = false;
-      daInitSung = false;
-      doiPha = 0;
+      daKhoiTao = false;
+      dangDoi = false;
       doiT = 0;
-      sung.resetState?.();
+      dangNapTruoc = false;
+      sungHienTai = sungHienThi = sungBan = 'truong';
+      sung.resetState();
+      sung.datSung('truong');
       for (let i = 0; i < N_KHOI; i++) khois[i].tuoi = 9;
       for (let i = 0; i < N_VO; i++) vos[i].tuoi = 9;
       khoiMesh.count = 0;
       khoiMesh.visible = false;
       voMesh.count = 0;
       voMesh.visible = false;
-      chop1.visible = chop2.visible = false;
     },
   };
 }
