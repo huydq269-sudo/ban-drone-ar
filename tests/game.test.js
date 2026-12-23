@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { createGame, hasTarget } from '../js/core/game.js';
+import { createGame, hasTarget, laQuai, QUAI, SAN, SUNG } from '../js/core/game.js';
 
 function seeded() {
   let s = 0x98765432;
@@ -31,7 +31,7 @@ function runBot(game, targetWave) {
   const history = [];
   while (game.state.phase === 'playing' && game.state.wave < targetWave && elapsed < 180) {
     if (cooldown <= 0 && !game.state.reloading && game.state.drones.length) {
-      const target = game.state.drones[0];
+      const target = game.state.drones.find(e => laQuai(e.type) && Math.hypot(e.x, e.z) < 5) ?? game.state.drones[0];
       game.fire(aim(target));
       cooldown = 0.15;
     }
@@ -39,7 +39,7 @@ function runBot(game, targetWave) {
     history.push(...game.drainEvents());
     cooldown -= 0.05;
     elapsed += 0.05;
-    maxChargers = Math.max(maxChargers, game.state.drones.filter(drone => drone.charging > 0).length);
+    maxChargers = Math.max(maxChargers, game.state.drones.filter(drone => drone.charging > 0 && !laQuai(drone.type)).length);
   }
   return { history, elapsed, maxChargers };
 }
@@ -95,13 +95,13 @@ test('ammo, automatic reload and manual reload', () => {
 });
 
 test('at most two drones charge at once, even with simultaneous cooldowns', () => {
-  const game = createGame({ rng: () => 0.5 });
-  game.start();
+  const game = createGame({ rng: () => 0.5, coQuai: false });
+  game.start({ wave: 2 });
   let maxCharging = 0;
   let chargeEvents = 0;
   for (let i = 0; i < 1200 && game.state.phase === 'playing'; i++) {
     game.step(0.05);
-    const charging = game.state.drones.filter(drone => drone.charging > 0).length;
+    const charging = game.state.drones.filter(drone => drone.charging > 0 && !laQuai(drone.type)).length;
     maxCharging = Math.max(maxCharging, charging);
     assert.ok(charging <= 2);
     chargeEvents += game.drainEvents().filter(ev => ev.type === 'droneCharge').length;
@@ -110,23 +110,150 @@ test('at most two drones charge at once, even with simultaneous cooldowns', () =
   assert.ok(chargeEvents > 2);
 });
 
-test('a simple aiming bot clears wave 3', () => {
+test('a simple aiming bot clears the ground monsters of waves 1 and 2 and meets the dragon', () => {
   const game = newGame();
-  const result = runBot(game, 4);
-  assert.equal(game.state.wave, 4);
+  const { history, maxChargers } = runBot(game, 3);
+  assert.equal(game.state.wave, 3);
   assert.equal(game.state.phase, 'playing');
-  assert.ok(result.history.some(ev => ev.type === 'waveClear' && ev.wave === 3));
-  assert.ok(game.state.kills >= 12);
-  assert.ok(game.state.hp > 0);
+  assert.deepEqual(history.filter(ev => ev.type === 'waveClear').map(ev => ev.wave), [1, 2]);
+  assert.equal(history.filter(ev => ev.type === 'quaiLen').length, 30 + 50);
+  assert.equal(game.state.kills, 30 + 50 + 3 + 4);
+  assert.ok(game.state.drones.some(e => e.type === 'dragon'));
+  assert.ok(maxChargers <= 2);
 });
 
-test('wave five contains a boss and announces it', () => {
+test('ground monsters stay on the floor, run up and bite one at a time', () => {
+  const game = createGame({ rng: seeded() });
+  game.start({ wave: 2 });
+  let bites = 0, most = 0, near = 0;
+  const seen = new Set();
+  for (let i = 0; i < 1200 && game.state.phase === 'playing'; i++) {
+    game.state.hp = 100;
+    game.step(0.05);
+    const ground = game.state.drones.filter(e => laQuai(e.type));
+    most = Math.max(most, ground.length);
+    assert.ok(ground.filter(e => e.charging > 0).length <= 1);
+    for (const e of ground) {
+      seen.add(e.type);
+      const above = e.y - SAN - QUAI[e.type].radius, away = Math.hypot(e.x, e.z);
+      assert.ok(above >= -1e-9 && above < 0.8, e.type + ' cao ' + above);
+      assert.ok(away > 2.5 && away < 12.1, e.type + ' xa ' + away);
+      if (away < 3) near++;
+    }
+    bites += game.drainEvents().filter(ev => ev.type === 'quaiCan').length;
+  }
+  assert.equal(most, 11);
+  assert.deepEqual([...seen].sort(), ['bo', 'coc', 'nhen', 'rua']);
+  assert.ok(near > 50 && bites > 5, near + ' va ' + bites);
+});
+
+test('a wave is not cleared while monsters are still to come, and none appear when switched off', () => {
   const game = newGame();
-  const result = runBot(game, 5);
-  assert.equal(game.state.wave, 5);
-  assert.equal(game.state.drones.filter(drone => drone.type === 'boss').length, 1);
-  assert.ok(result.history.some(ev => ev.type === 'waveStart' && ev.wave === 5 && ev.boss));
-  assert.ok(result.maxChargers <= 2);
+  game.state.drones.length = 0;
+  game.fire({ x: 0, y: 1, z: 0 });
+  game.step(0.05);
+  assert.equal(game.state.waveBreak, 0);
+  const off = createGame({ rng: seeded(), coQuai: false });
+  off.start();
+  off.step(5);
+  assert.ok(!off.state.drones.some(e => laQuai(e.type)));
+});
+
+function placed(type, x, y, z, hp = QUAI[type].hp) {
+  return { id: 5000 + Math.round(x * 100), type, x, y, z, vx: 0, vy: 0, vz: 0, radius: QUAI[type].radius, hp, maxHp: hp, charging: 0, flash: 0, dead: false };
+}
+
+test('gun store: swapping is instant, fills the magazine, and is refused when it should be', () => {
+  const game = newGame();
+  const away = { x: 0, y: 0, z: 1 };
+  for (let i = 0; i < 20; i++) game.fire(away);
+  assert.equal(game.state.reloading, true);
+  for (const [name, gun] of Object.entries(SUNG)) {
+    if (name === 'truong') continue;
+    assert.equal(game.doiSung(name), true);
+    assert.equal(game.state.reloading, false);
+    assert.equal(game.state.ammo, gun.bang);
+    assert.equal(game.state.magSize, gun.bang);
+    game.fire(away);
+    assert.equal(game.state.ammo, gun.bang - 1);
+    game.reload();
+    game.step(gun.nap - 0.06);
+    assert.equal(game.state.reloading, true, name);
+    game.step(0.1);
+    assert.equal(game.state.ammo, gun.bang);
+  }
+  assert.equal(game.doiSung('phao'), false);
+  assert.equal(game.doiSung('khong-co'), false);
+  assert.equal(game.doiSung('constructor'), false);
+  game.pause();
+  assert.equal(game.doiSung('may'), false);
+  assert.equal(game.state.sung, 'phao');
+  game.resume();
+  game.start();
+  assert.equal(game.state.sung, 'phao');
+  assert.equal(game.state.ammo, SUNG.phao.bang);
+});
+
+test('shotgun: one shot takes down a close group, the same group far away mostly survives', () => {
+  const down = [3, 11].map(z => {
+    const game = newGame();
+    game.doiSung('hoacai');
+    game.state.drones.splice(0, 99, ...[-0.2, 0, 0.2].map(x => placed('bo', x * z / 3, -0.2, -z)));
+    if (z === 11) game.state.drones.forEach((e, i) => { e.x = (i - 1) * 2.5; });
+    game.drainEvents();
+    game.fire({ x: 0, y: 0, z: -1 });
+    const events = game.drainEvents(), shots = events.filter(ev => ev.type === 'shot');
+    assert.equal(shots.length, 1);
+    assert.equal(shots[0].sung, 'hoacai');
+    assert.equal(shots[0].vien.length, 6);
+    assert.equal(game.state.shots, 1);
+    return events.filter(ev => ev.type === 'droneDown').length;
+  });
+  assert.equal(down[0], 3);
+  assert.ok(down[1] <= 1);
+});
+
+test('cannon: the blast reaches 2 metres around the impact and no further', () => {
+  const game = newGame();
+  game.doiSung('phao');
+  game.state.drones.splice(0, 99, placed('rua', 0, 0, -6), placed('bo', 1.5, 0, -6), placed('nhen', -1.8, 0, -6), placed('bo', 3, 0, -6));
+  game.state.bolts.push({ id: 999, x: 0.5, y: 0.5, z: -5, vx: 0, vy: 0, vz: 1, radius: 0.18, dead: false });
+  game.drainEvents();
+  game.fire({ x: 0, y: 0, z: -1 });
+  const events = game.drainEvents();
+  assert.equal(events.filter(ev => ev.type === 'no').length, 1);
+  assert.deepEqual(events.filter(ev => ev.type === 'droneDown').map(ev => ev.droneType).sort(), ['bo', 'nhen', 'rua']);
+  assert.equal(game.state.bolts.length, 0);
+  assert.deepEqual(game.state.drones.map(e => e.x), [3]);
+  game.fire({ x: 0, y: -0.6, z: -0.8 });
+  const floor = game.drainEvents().find(ev => ev.type === 'no');
+  assert.ok(Math.abs(floor.y - SAN) < 1e-9);
+});
+
+test('dragon wave keeps sending small monsters until the dragon falls', () => {
+  const game = createGame({ rng: seeded() });
+  game.start({ wave: 3 });
+  let came = 0;
+  for (let i = 0; i < 400; i++) {
+    game.state.hp = 100;
+    for (const e of game.state.drones) if (e.type !== 'dragon' && i % 40 === 0) game.fire(aim(e));
+    game.step(0.05);
+    came += game.drainEvents().filter(ev => ev.type === 'quaiLen').length;
+    assert.ok(game.state.drones.filter(e => laQuai(e.type)).length <= 5);
+  }
+  assert.ok(came >= 8, String(came));
+  const d = game.state.drones[0];
+  assert.equal(d.type, 'dragon');
+  d.hp = 1;
+  game.state.drones.length = 1;
+  game.state.bolts.length = 0;
+  while (game.state.reloading) game.step(0.05);
+  game.state.drones.length = 1;
+  game.state.bolts.length = 0;
+  game.fire(aim(point(d, 0, -0.8, 0)));
+  game.step(3);
+  assert.equal(game.state.won, true);
+  assert.equal(game.state.drones.length, 0);
 });
 
 test('an idle player dies, game over happens once and HP never goes below zero', () => {
@@ -181,8 +308,8 @@ test('a bolt in front of a drone can be shot down', () => {
 });
 
 function dragonGame(rng = seeded()) {
-  const game = createGame({ rng });
-  game.start({ wave: 10 });
+  const game = createGame({ rng, coQuai: false });
+  game.start({ wave: 3 });
   return game;
 }
 
@@ -224,15 +351,15 @@ function simulate(game) {
 
 test('wave selection, restart and normal progression to the final wave', () => {
   const g = newGame();
-  for (const wave of [0, 11, 1.5, '10']) {
+  for (const wave of [0, 4, 1.5, '3']) {
     g.start({ wave });
     assert.equal(g.state.wave, 1);
   }
-  g.start({ wave: 9 });
-  runBot(g, 10);
+  g.start({ wave: 2 });
+  runBot(g, 3);
   assert.equal(g.state.drones[0].type, 'dragon');
-  g.start({ wave: 10 });
-  assert.deepEqual(g.drainEvents(), [{ type: 'waveStart', wave: 10, boss: true, dragon: true }]);
+  g.start({ wave: 3 });
+  assert.deepEqual(g.drainEvents(), [{ type: 'waveStart', wave: 3, boss: true, dragon: true }]);
   assert.deepEqual(g.state.drones.map(d => d.type), ['dragon', 'scout', 'scout']);
   const d = g.state.drones[0];
   g.step(2);
@@ -360,12 +487,12 @@ for (const phase of [1, 2, 3]) {
     for (const b of g.state.bolts) {
       assert.equal(b.kind, 'fire');
       assert.equal(b.radius, 0.3);
-      assert.ok(Math.abs(Math.hypot(b.vx,b.vy,b.vz) - 6.8) < 1e-8);
+      assert.ok(Math.abs(Math.hypot(b.vx,b.vy,b.vz) - 6.25 * 0.85) < 1e-8);
     }
     g.fire(aim(g.state.bolts[0]));
     assert.equal(g.state.bolts.length, phase + 1);
-    g.step(1.5);
-    assert.equal(g.state.hp, 100 - 9 * (phase + 1));
+    g.step(2.1);
+    assert.equal(g.state.hp, 100 - 6 * (phase + 1));
   });
 }
 
@@ -419,13 +546,13 @@ test('dragon death clears threats, locks combat and wins exactly once after 2.6 
   g.step(10);
   assert.equal(state.phase, 'over');
   assert.equal(state.won, true);
-  assert.equal(state.wave, 10);
+  assert.equal(state.wave, 3);
   const events = g.drainEvents();
   assert.equal(events.at(-2).droneType, 'dragon');
   assert.deepEqual(events.filter(e => e.type === 'gameOver'), [
     { type: 'gameOver', won: true, score: 10000, best: 10000, newBest: true },
   ]);
-  g.start({ wave: 10 });
+  g.start({ wave: 3 });
   assert.equal(state.won, false);
   g.step(90);
   assert.equal(g.drainEvents().at(-1).won, false);
@@ -452,8 +579,8 @@ test('main routes start and restart, guards storage, pans and vibrates on dragon
     applyQuaternion() { return this; }
     length() { return Math.hypot(this.x, this.y, this.z); }
   }
-  for (const [search, wave] of [['',1], ['?dot=1',1], ['?dot=10',10], ['?dot=5',5],
-    ['?dot=11',1], ['?dot=2.5',1], ['?dot=3x',1], ['?dot=0',1]]) {
+  for (const [search, wave] of [['',1], ['?dot=1',1], ['?dot=2',2], ['?dot=3',3],
+    ['?dot=4',1], ['?dot=10',1], ['?dot=2.5',1], ['?dot=3x',1], ['?dot=0',1]]) {
     const handlers = {}, writes = [], vibrations = [], pans = [];
     const game = newGame();
     let over, frame;
@@ -468,7 +595,7 @@ test('main routes start and restart, guards storage, pans and vibrates on dragon
       document: { getElementById: noop, querySelector: noop, addEventListener: noop,
         body: { append: noop }, createElement: () => ({ style: {}, setAttribute: noop }) },
       localStorage: { getItem: () => '20', setItem: (...args) => writes.push(args) },
-      createGame: () => game, hasTarget,
+      createGame: () => game, hasTarget, laQuai, SUNG, KHO_SUNG: Object.keys(SUNG),
       createDoiMay: () => ({ dang: false, trongTran: false, phia: 1, phong: null, moBangLink: noop, choiLai: noop, roi: noop, dung: noop, tiep: noop, hud: noop, ghiKet: noop }), Vector3: Vector, Quaternion: Vector,
       createUI: () => ui, createCamera: () => ({ start: () => true }),
       createOrientation: () => ({ requestPermission: noop, beginMatch: noop, update: () => ({}) }),
@@ -484,10 +611,10 @@ test('main routes start and restart, guards storage, pans and vibrates on dragon
     assert.equal(game.state.wave, wave);
     game.drainEvents = () => [
       ...['dragonBreath','dragonPart','dragonPhase'].map(type => ({ type, x: 3, y: 0, z: -4 })),
-      { type: 'gameOver', won: wave === 10 },
+      { type: 'gameOver', won: wave === 3 },
     ];
     frame(1);
-    assert.equal(over.won, wave === 10);
+    assert.equal(over.won, wave === 3);
     assert.equal(vibrations.length, 3);
     assert.deepEqual(pans, [0.6,0.6,0.6]);
     assert.deepEqual(writes, wave === 1 ? [['ban-drone-ar.best','20']] : []);

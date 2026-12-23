@@ -1,5 +1,5 @@
 import { Vector3, Quaternion } from 'three';
-import { createGame, hasTarget } from './core/game.js';
+import { createGame, hasTarget, laQuai, KHO_SUNG, SUNG } from './core/game.js';
 import { createOrientation } from './core/orientation.js';
 import { createCamera } from './core/camera.js';
 import { createView } from './view/view.js';
@@ -15,10 +15,9 @@ const orientation = createOrientation();
 const cameraFeed = createCamera(document.getElementById('cam'));
 const BEST_KEY = 'ban-drone-ar.best';
 const BEST_DOI = 'ban-drone-ar.best-doi';
-const FIRE_INTERVAL = 0.14;
 const query = new URLSearchParams(location.search);
 const dot = query.get('dot');
-const startWave = /^(?:[1-9]|10)$/.test(dot) ? Number(dot) : 1;
+const startWave = /^[1-3]$/.test(dot) ? Number(dot) : 1;
 
 function readBest(key) {
   try {
@@ -146,6 +145,7 @@ function boot() {
         ui.handleEvent(ev);
       }
       if (ev.type === 'shot' && ev.hit) vibrate(12);
+      if (ev.type === 'no') vibrate(45);
       if (ev.type === 'dragonBreath') vibrate(65);
       if (ev.type === 'dragonPart') vibrate(85);
       if (ev.type === 'dragonPhase') vibrate(110);
@@ -270,9 +270,17 @@ function boot() {
     if (fireCooldown <= 0) {
       updateCamera(0);
       game.fire(direction);
-      fireCooldown = FIRE_INTERVAL;
+      fireCooldown = SUNG[state.sung].nhip;
       deliverEvents();
     }
+  }
+
+  /** so: vi tri trong kho (0..3), bo trong la khau ke tiep */
+  function doiSung(so = (KHO_SUNG.indexOf(state.sung) + 1) % KHO_SUNG.length) {
+    if (!game.doiSung(KHO_SUNG[so])) return;
+    fireCooldown = 0.3; // rut sung ra roi moi ban duoc
+    vibrate(20);
+    deliverEvents();
   }
 
   function fireUp() { firing = false; }
@@ -300,6 +308,7 @@ function boot() {
   ui.on('aimDown', () => game.setAiming(true));
   ui.on('aimUp', () => game.setAiming(false));
   ui.on('reload', () => { game.reload(); deliverEvents(); });
+  ui.on('swap', () => doiSung());
 
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   window.addEventListener('blur', stopControls);
@@ -307,6 +316,8 @@ function boot() {
     if (state.phase !== 'playing' || event.repeat) return;
     if (event.code === 'Space') { event.preventDefault(); fireDown(); }
     else if (event.code === 'KeyR') { game.reload(); deliverEvents(); }
+    else if (event.code === 'KeyQ') doiSung();
+    else if (/^Digit[1-4]$/.test(event.code)) doiSung(Number(event.code[5]) - 1);
     else if (event.code === 'Escape') pause();
   });
   window.addEventListener('keyup', event => {
@@ -347,7 +358,7 @@ function boot() {
 
   function updateAim() {
     aimInfo.onTarget = state.phase === 'playing' && hasTarget(state, direction);
-    let count = 0;
+    let count = 0, quaiGan = 0;
     const vertical = Math.tan(view.camera.fov * Math.PI / 360);
     const horizontal = vertical * view.camera.aspect;
     for (const drone of state.drones) {
@@ -355,6 +366,7 @@ function boot() {
       relative.set(drone.x, drone.y, drone.z).applyQuaternion(inverse);
       const depth = -relative.z;
       if (depth > 0 && Math.abs(relative.x) <= depth * horizontal && Math.abs(relative.y) <= depth * vertical) continue;
+      if (laQuai(drone.type) && !drone.charging && (Math.hypot(drone.x, drone.z) > 5 || ++quaiGan > 2)) continue; // ca bay chi bao hai con gan, do roi mat
       const threat = threatPool[count] ?? (threatPool[count] = { angle: 0, urgent: false, dist: 0 });
       threat.angle = Math.atan2(relative.x / horizontal, relative.y / vertical);
       threat.urgent = drone.charging > 0;
@@ -373,13 +385,14 @@ function boot() {
         orientationNotice = true;
         const help = matchMedia('(pointer: coarse)').matches
           ? 'Chưa dùng được cảm biến xoay, hãy kéo ngón tay trên màn hình để ngắm.'
-          : 'Di chuột để ngắm, Space để bắn, R để nạp đạn.';
+          : 'Di chuột để ngắm, Space để bắn, R nạp đạn, Q đổi súng.';
         notice(cameraAvailable ? help : `Đang dùng nền tối. ${help}`, 6000);
       }
       fireCooldown -= dt;
       if (firing && fireCooldown <= 0 && !state.reloading) {
+        const { nhip } = SUNG[state.sung];
         game.fire(direction);
-        fireCooldown = Math.max(FIRE_INTERVAL - dt, fireCooldown + FIRE_INTERVAL);
+        fireCooldown = Math.max(nhip - dt, fireCooldown + nhip);
       } else if (fireCooldown < 0) fireCooldown = 0;
       game.step(dt);
       deliverEvents();

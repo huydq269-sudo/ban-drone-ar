@@ -5,12 +5,12 @@
  *
  * Tin giua hai may: k = khung hinh tran (kenh nhanh, mat cung duoc) · sk = su kien · ban = phat ban cua khach · tt = dan cua khach
  */
-import { CHO_DUNG, HOI_SINH, MAG_SIZE, RELOAD_SECONDS, findHit } from './game.js';
+import { CHO_DUNG, HOI_SINH, KHO_SUNG, MAG_SIZE, SUNG, coSung, tinhPhat } from './game.js';
 
 const NHIP = 0.05;   // chu gui 20 khung moi giay
 const LUI = 0.1;     // khach ve lui 0,1 giay de luon co hai khung ma noi muot
-const LOAI = ['scout', 'gunner', 'tank', 'boss', 'dragon'];
-const RIENG = new Set(['empty', 'reloadStart', 'reloadEnd']);
+const LOAI = ['scout', 'gunner', 'tank', 'boss', 'dragon', 'bo', 'nhen', 'coc', 'rua'];
+const RIENG = new Set(['empty', 'reloadStart', 'reloadEnd', 'doiSung']);
 const DOI_TEN = { shot: 'banShot', playerHit: 'banHit', guc: 'banGuc', dungDay: 'banDungDay' };
 const g3 = (v) => Math.round(v * 1000) / 1000;
 const tron = (a, b, u) => a + (b - a) * u;
@@ -34,7 +34,7 @@ export function createHostGame(game, gui) {
     }
     if (xa.length && state.ban) gui({ t: 'sk', ds: xa });
   }
-  const nguoi = (n) => [Math.ceil(n.hp), g3(n.guc), n.combo, n.kills, n.shots, n.hits, n.ammo, n.reloading ? 1 : 0];
+  const nguoi = (n) => [Math.ceil(n.hp), g3(n.guc), n.combo, n.kills, n.shots, n.hits, n.ammo, n.reloading ? 1 : 0, KHO_SUNG.indexOf(n.sung)];
   function guiKhung() {
     gui({
       t: 'k', s: g3(dongHo), w: state.wave, b: g3(state.waveBreak), d: state.score, h: g3(state.time), n: [nguoi(state), nguoi(state.ban)],
@@ -49,15 +49,15 @@ export function createHostGame(game, gui) {
   return {
     state, chu: true,
     start(o) { hang = []; gom = 0; game.start({ ...o, haiNguoi: true }); gui({ t: 'batDau', wave: state.wave, s: g3(dongHo) }); },
-    pause: game.pause, resume: game.resume, setAiming: game.setAiming, reload: game.reload, fire: game.fire,
+    pause: game.pause, resume: game.resume, setAiming: game.setAiming, reload: game.reload, doiSung: game.doiSung, fire: game.fire,
     step(dt) {
       const choi = state.phase === 'playing'; game.step(dt); if (!choi || !state.ban) return;
       dongHo += dt; gom += dt; if (gom >= NHIP) { gom %= NHIP; guiKhung(); }
     },
     drainEvents() { chia(); const h = hang; hang = []; return h; },
     nhan(m) {
-      if (m.t === 'ban') { if (state.ban) state.ban.ammo = m.a; game.fireBan({ id: m.id, part: m.p, x: m.x, y: m.y, z: m.z }); return true; }
-      if (m.t === 'tt') { if (state.ban) { state.ban.ammo = m.a; state.ban.reloading = Boolean(m.r); } return true; }
+      if (m.t === 'ban') { if (state.ban) { state.ban.ammo = m.a; if (coSung(m.g)) state.ban.sung = m.g; } if (Array.isArray(m.v)) game.fireBan({ sung: m.g, vien: m.v.map(([id, part, x, y, z]) => ({ id, part, x, y, z })) }); return true; }
+      if (m.t === 'tt') { if (state.ban) { state.ban.ammo = m.a; state.ban.reloading = Boolean(m.r); if (coSung(m.g)) state.ban.sung = m.g; } return true; }
       return false;
     },
     boBan: game.boBan,
@@ -65,27 +65,33 @@ export function createHostGame(game, gui) {
 }
 
 export function createGuestGame(gui, { best = 0 } = {}) {
-  const banMoi = () => ({ hp: 100, maxHp: 100, guc: 0, combo: 0, kills: 0, shots: 0, hits: 0, ammo: MAG_SIZE, reloading: false, aiming: false });
+  const banMoi = () => ({ hp: 100, maxHp: 100, guc: 0, combo: 0, kills: 0, shots: 0, hits: 0, ammo: MAG_SIZE, reloading: false, aiming: false, sung: 'truong' });
   const state = { phase: 'menu', hp: 100, maxHp: 100, ammo: MAG_SIZE, magSize: MAG_SIZE, reloading: false, reloadT: 0, aiming: false, wave: 0, waveBreak: 0,
-    score: 0, combo: 0, kills: 0, shots: 0, hits: 0, best, time: 0, drones: [], bolts: [], pickups: [], won: false, ban: banMoi(), guc: 0 };
-  const impact = {}, coDrone = new Map(), coDan = new Map(), daMat = new Set();
-  let hang = [], dem = [], phat = null, nap = 0, xong = false, tuoi = 0;
+    score: 0, combo: 0, kills: 0, shots: 0, hits: 0, best, time: 0, drones: [], bolts: [], pickups: [], won: false, ban: banMoi(), guc: 0, sung: 'truong' };
+  const coDrone = new Map(), coDan = new Map(), daMat = new Set();
+  let hang = [], dem = [], phat = null, nap = 0, xong = false, tuoi = 0, lan = 0;
+  const baoDan = () => gui({ t: 'tt', a: state.ammo, r: state.reloading ? 1 : 0, g: state.sung });
 
   function start({ wave = 1 } = {}) {
-    Object.assign(state, { phase: 'playing', hp: 100, ammo: MAG_SIZE, reloading: false, reloadT: 0, aiming: false, wave, waveBreak: 0, score: 0, combo: 0, kills: 0, shots: 0, hits: 0, time: 0, won: false, guc: 0, ban: banMoi() });
-    state.drones.length = state.bolts.length = 0; coDrone.clear(); coDan.clear(); daMat.clear(); hang = []; dem = []; phat = null; nap = 0; xong = false;
+    const bang = SUNG[state.sung].bang; Object.assign(state, { phase: 'playing', hp: 100, ammo: bang, magSize: bang, reloading: false, reloadT: 0, aiming: false, wave, waveBreak: 0, score: 0, combo: 0, kills: 0, shots: 0, hits: 0, time: 0, won: false, guc: 0, ban: banMoi() });
+    state.drones.length = state.bolts.length = 0; coDrone.clear(); coDan.clear(); daMat.clear(); hang = []; dem = []; phat = null; nap = 0; xong = false; baoDan();
   }
   function reload() {
-    if (xong || state.phase !== 'playing' || state.guc || state.reloading || state.ammo === MAG_SIZE) return;
-    state.reloading = true; state.reloadT = nap = 0; hang.push({ type: 'reloadStart' }); gui({ t: 'tt', a: state.ammo, r: 1 });
+    if (xong || state.phase !== 'playing' || state.guc || state.reloading || state.ammo === state.magSize) return;
+    state.reloading = true; state.reloadT = nap = 0; hang.push({ type: 'reloadStart' }); baoDan();
+  }
+  function doiSung(ten) {
+    if (xong || state.phase !== 'playing' || state.guc || !coSung(ten) || ten === state.sung) return false;
+    state.sung = ten; state.ammo = state.magSize = SUNG[ten].bang; state.reloading = false; state.reloadT = nap = 0; hang.push({ type: 'doiSung', sung: ten }); baoDan(); return true;
   }
   function fire(dir) {
     if (xong || state.phase !== 'playing' || state.guc) return;
     if (state.ammo === 0) { hang.push({ type: 'empty' }); reload(); return; }
     if (state.reloading) return;
-    state.ammo--; findHit(state, dir, impact); const { hit, distance } = impact, x = dir.x * distance, y = dir.y * distance, z = dir.z * distance;
-    hang.push({ type: 'shot', hit: Boolean(hit), x, y, z });
-    gui({ t: 'ban', id: hit ? hit.id : null, p: hit?.type === 'dragon' ? impact.zone.part : null, x: g3(x), y: g3(y), z: g3(z), a: state.ammo });
+    const vien = tinhPhat(state, dir, lan++), [{ x, y, z }] = vien, shot = { type: 'shot', hit: vien.some((v) => v.id !== null), x, y, z }; state.ammo--;
+    if (state.sung !== 'truong') shot.sung = state.sung; if (vien.length > 1) shot.vien = vien.slice(1).map((v) => [v.x, v.y, v.z]);
+    hang.push(shot); if (SUNG[state.sung].no) hang.push({ type: 'no', x, y, z });
+    gui({ t: 'ban', g: state.sung, v: vien.map((v) => [v.id, v.part, g3(v.x), g3(v.y), g3(v.z)]), a: state.ammo });
     if (state.ammo === 0) reload();
   }
 
@@ -100,12 +106,12 @@ export function createGuestGame(gui, { best = 0 } = {}) {
       else if (ev.type === 'droneHit') { const d = coDrone.get(ev.id); if (d) d.loe = 1; }
       else if (ev.type === 'droneDown') { daMat.add(ev.id); const i = state.drones.findIndex((d) => d.id === ev.id); if (i >= 0) state.drones.splice(i, 1); if (ev.droneType === 'dragon') { xong = true; state.drones.length = state.bolts.length = 0; coDan.clear(); } }
       else if (ev.type === 'waveStart') state.wave = ev.wave;
-      else if (ev.type === 'guc' && ev.ai === 1) { state.guc = HOI_SINH; state.aiming = state.reloading = false; state.reloadT = 0; state.ammo = MAG_SIZE; gui({ t: 'tt', a: MAG_SIZE, r: 0 }); }
+      else if (ev.type === 'guc' && ev.ai === 1) { state.guc = HOI_SINH; state.aiming = state.reloading = false; state.reloadT = 0; state.ammo = state.magSize; baoDan(); }
       else if (ev.type === 'gameOver') {
         const [chu, toi] = ev.doi; Object.assign(state, toi); Object.assign(state.ban, chu); state.score = ev.score; state.won = ev.won; state.phase = 'over'; state.aiming = false;
         ev.newBest = ev.score > state.best; ev.best = state.best = Math.max(state.best, ev.score);
       }
-      if (ev.type === 'shot' && ev.ai === 1) continue; // phat ban cua chinh minh da hien ngay luc bop co
+      if ((ev.type === 'shot' || ev.type === 'no') && ev.ai === 1) continue; // phat ban cua chinh minh da hien ngay luc bop co
       hang.push(theoMat(ev, 1));
     }
     return true;
@@ -139,20 +145,20 @@ export function createGuestGame(gui, { best = 0 } = {}) {
       state.drones.push(d);
     }
     const doc = (n, o) => { o.hp = n[0]; o.guc = n[1]; o.combo = n[2]; o.kills = n[3]; o.shots = n[4]; o.hits = n[5]; };
-    doc(cuoi.n[0], state.ban); state.ban.ammo = cuoi.n[0][6]; state.ban.reloading = Boolean(cuoi.n[0][7]); doc(cuoi.n[1], state);
+    doc(cuoi.n[0], state.ban); state.ban.ammo = cuoi.n[0][6]; state.ban.reloading = Boolean(cuoi.n[0][7]); state.ban.sung = KHO_SUNG[cuoi.n[0][8]] ?? 'truong'; doc(cuoi.n[1], state);
     state.wave = cuoi.w; state.waveBreak = Math.max(0, cuoi.b - tuoi); state.score = cuoi.d; state.time = cuoi.h + tuoi;
   }
 
   function step(dt) {
     if (!(dt > 0) || state.phase !== 'playing') return;
     tuoi += dt;
-    if (state.reloading) { nap += dt; state.reloadT = Math.min(1, nap / RELOAD_SECONDS); if (nap >= RELOAD_SECONDS) { state.ammo = MAG_SIZE; state.reloading = false; state.reloadT = 0; hang.push({ type: 'reloadEnd' }); gui({ t: 'tt', a: MAG_SIZE, r: 0 }); } }
+    if (state.reloading) { nap += dt; const can = SUNG[state.sung].nap; state.reloadT = Math.min(1, nap / can); if (nap >= can) { state.ammo = state.magSize; state.reloading = false; state.reloadT = 0; hang.push({ type: 'reloadEnd' }); baoDan(); } }
     for (const b of state.bolts) { const k = Math.min(1, dt * 12), sx = b.lx * k, sy = b.ly * k, sz = b.lz * k; b.x += b.vx * dt + sx; b.y += b.vy * dt + sy; b.z += b.vz * dt + sz; b.lx -= sx; b.ly -= sy; b.lz -= sz; }
     if (dem.length && !xong) veKhung(dt);
   }
 
   return {
-    state, chu: false, start, reload, fire, step, nhan,
+    state, chu: false, start, reload, doiSung, fire, step, nhan,
     pause() { if (state.phase === 'playing') { state.phase = 'paused'; state.aiming = false; } }, resume() { if (state.phase === 'paused') { state.phase = 'playing'; phat = null; } },
     setAiming(v) { state.aiming = state.phase === 'playing' && !state.guc && Boolean(v); }, drainEvents() { const h = hang; hang = []; return h; }, boBan() {},
   };

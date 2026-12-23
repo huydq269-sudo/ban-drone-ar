@@ -1,3 +1,5 @@
+import { SUNG } from './core/game.js';
+
 /**
  * Bang so va cac man hinh.
  * Contract: createUI() -> { on(name, cb), showScreen(name, data), update(state, aimInfo), handleEvent(ev) }
@@ -83,6 +85,7 @@ export function createUI() {
   const btnFire = document.getElementById('btn-fire');
   const btnAim = document.getElementById('btn-aim');
   const btnReload = document.getElementById('btn-reload');
+  const btnSwap = document.getElementById('btn-swap');
   const muteBtns = Array.from(document.querySelectorAll('.js-mute-btn'));
 
   // Paused elements
@@ -255,6 +258,7 @@ export function createUI() {
   }
   bindPressButton(btnAim, () => emit(cache.aiming ? 'aimUp' : 'aimDown'));
   bindPressButton(btnReload, () => emit('reload'));
+  bindPressButton(btnSwap, () => emit('swap'));
 
   function releaseHeldInputs() {
     if (firePointerId !== null) {
@@ -456,6 +460,7 @@ export function createUI() {
     const canFlashScreen = now - lastDamageFlashMs >= 360;
     if (damageFlash && canFlashScreen) {
       lastDamageFlashMs = now;
+      damageFlash.classList.toggle('is-nhe', ev.damage <= 5); // quai con can thi chi hung do nhe
       damageFlash.classList.add('is-on');
     }
 
@@ -647,7 +652,7 @@ export function createUI() {
       if (waveBreakPill) {
         waveBreakPill.hidden = breakSec <= 0;
         if (breakSec > 0) {
-          waveBreakPill.textContent = `Đợt mới sau ${breakSec}s`;
+          waveBreakPill.textContent = `Bàn mới sau ${breakSec}s`;
         }
       }
     }
@@ -705,17 +710,17 @@ export function createUI() {
     const reloadT = Math.max(0, Math.min(1, state.reloadT || 0));
     const shown = !reloading || reloadT < 0.18 ? ammo : Math.round(magSize * Math.max(0, Math.min(1, (reloadT - 0.67) / 0.19)));
 
-    const lowAmmo = shown <= Math.max(4, Math.floor(magSize * 0.25));
+    const lowAmmo = shown <= Math.max(1, Math.ceil(magSize * 0.25) - 1);
     if (magSize !== cache.magSize) {
       cache.magSize = magSize;
       if (hudMag) hudMag.textContent = String(magSize);
-      buildPips(magSize);
+      buildPips(Math.min(20, magSize)); // bang dan to thi moi vach la vai vien
       cache.ammo = -1;
     }
     if (shown !== cache.ammo) {
       cache.ammo = shown;
       if (hudAmmo) hudAmmo.textContent = String(shown);
-      for (let i = 0; i < pips.length; i++) pips[i].classList.toggle('spent', i < magSize - shown);
+      for (let i = 0; i < pips.length; i++) pips[i].classList.toggle('spent', i < pips.length - Math.ceil(shown / magSize * pips.length));
     }
     if (lowAmmo !== cache.lowAmmo) {
       cache.lowAmmo = lowAmmo;
@@ -801,16 +806,21 @@ export function createUI() {
           // Ten va loi nhac nam o thanh mau, khong che canh rong sa xuong
           if (waveBanner) waveBanner.hidden = true;
         } else if (ev.boss) {
-          showWaveBanner(`ĐỢT ${w}: TRÙM XUẤT HIỆN`, 'Bắn vào lõi đỏ', true, 2400);
+          showWaveBanner(`BÀN ${w}: TRÙM XUẤT HIỆN`, 'Bắn vào lõi đỏ', true, 2400);
         } else {
-          showWaveBanner(`ĐỢT ${w}`, '', false, 1600);
+          showWaveBanner(`BÀN ${w}`, w === 1 ? 'Bắn quái dưới đất và drone trên trời' : 'Quái đông hơn rồi, cẩn thận!', false, 2200);
         }
         break;
       }
 
       case 'waveClear': {
         const w = ev.wave || 1;
-        showWaveBanner(`XONG ĐỢT ${w}`, 'Đã hồi thêm giáp', false, 1600);
+        showWaveBanner(`XONG BÀN ${w}`, w === 2 ? 'Rồng đỏ sắp tới!' : 'Đã hồi thêm giáp', false, 1600);
+        break;
+      }
+
+      case 'doiSung': {
+        showWaveBanner(SUNG[ev.sung].ten, SUNG[ev.sung].ta, false, 1100);
         break;
       }
 

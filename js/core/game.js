@@ -9,13 +9,45 @@ export const HOI_SINH = 8;
 const GOC = Object.freeze({ x: 0, y: 0, z: 0 });
 const NO_EVENTS = Object.freeze([]);
 const DEG = Math.PI / 180;
+export const BAN_CUOI = 3;   // rong ra o ban 3, ha rong la thang
+export const SAN = -1.25;    // mat dat so voi mat nguoi choi, met
+const TAM_NO = 2;            // ban kinh no cua dai bac, met
+
+/** Kho sung. bang: so vien, nhip: giay giua hai phat, nap: giay thay dan, sat: mau moi vien, tia: so vien moi phat, toa: do lech toi da (do) */
+export const SUNG = Object.freeze({
+  truong: { ten: 'SÚNG TRƯỜNG', ta: 'Bắn xa, bắn chuẩn', bang: MAG_SIZE, nhip: 0.14, nap: RELOAD_SECONDS, sat: 1, tia: 1, toa: 0 },
+  hoacai: { ten: 'HOA CẢI', ta: 'Một phát trúng cả đàn', bang: 8, nhip: 0.55, nap: 1.35, sat: 1, tia: 7, toa: 4.2 },
+  may: { ten: 'SÚNG MÁY', ta: 'Giữ nút, bắn liên tục', bang: 50, nhip: 0.085, nap: 2, sat: 1, tia: 1, toa: 1.2 },
+  phao: { ten: 'ĐẠI BÁC', ta: 'Nổ tung cả bầy', bang: 5, nhip: 0.85, nap: 1.6, sat: 6, tia: 1, toa: 0, no: 3 },
+});
+export const KHO_SUNG = Object.freeze(Object.keys(SUNG));
+
+/** Quai nho duoi dat. toc: met/giay. bo: chay thang, nhen: luon cheo, coc: nhay, rua: cham ma trau */
+export const QUAI = Object.freeze({
+  bo: { hp: 1, radius: 0.22, toc: 1.5, damage: 2, points: 50 },
+  nhen: { hp: 2, radius: 0.28, toc: 1.7, damage: 3, points: 80 },
+  coc: { hp: 2, radius: 0.3, toc: 1.7, damage: 3, points: 100 },
+  rua: { hp: 6, radius: 0.42, toc: 0.8, damage: 5, points: 220 },
+});
+export const laQuai = (type) => Object.hasOwn(QUAI, type);
+export const coSung = (ten) => typeof ten === 'string' && Object.hasOwn(SUNG, ten);
+const CAN = 3;               // toi gan muc nay thi lay da roi can
+const NGHI_CAN = 2.4;        // giay giua hai cu can cua ca bay
+const HOI_HA_QUAI = 2;       // ha mot quai dat hoi lai chung nay mau
+
+/** bay: drone tren troi. dat: tong so quai dat, cungLuc: nhieu nhat bao nhieu con mot luc, nhip: giay giua hai con, goc: do lech trai phai */
+const BAN = {
+  1: { bay: ['scout', 'scout', 'scout'], dat: 30, cungLuc: 8, nhip: 0.75, goc: 34, loai: ['bo', 'bo', 'coc', 'bo'] },
+  2: { bay: ['scout', 'gunner', 'scout', 'tank'], dat: 50, cungLuc: 11, nhip: 0.65, goc: 55, loai: ['bo', 'nhen', 'bo', 'coc', 'bo', 'nhen', 'rua'] },
+  3: { bay: [], dat: Infinity, cungLuc: 5, nhip: 1.5, goc: 42, loai: ['bo', 'coc', 'bo', 'nhen'] },
+};
 
 const TYPES = {
-  scout: { hp: 1, radius: 0.42, speed: 0.16, charge: 2.1, damage: 8, points: 100 },
-  gunner: { hp: 2, radius: 0.56, speed: 0.12, charge: 1.8, damage: 11, points: 180 },
-  tank: { hp: 4, radius: 0.75, speed: 0.08, charge: 2.3, damage: 15, points: 300 },
+  scout: { hp: 1, radius: 0.42, speed: 0.16, charge: 2.1, damage: 5, points: 100 },
+  gunner: { hp: 2, radius: 0.56, speed: 0.12, charge: 1.8, damage: 7, points: 180 },
+  tank: { hp: 4, radius: 0.75, speed: 0.08, charge: 2.3, damage: 9, points: 300 },
   boss: { hp: 20, radius: 1.45, speed: 0.055, charge: 2.2, damage: 22, points: 1500 },
-  dragon: { hp: 340, radius: 3.6, damage: 9, points: 10000 },
+  dragon: { hp: 340, radius: 3.6, damage: 6, points: 10000 },
 };
 
 const ZONES = [
@@ -55,7 +87,7 @@ function dragonDistance(dir, d, result) {
 function hitDistance(dir, target, aiming) {
   const projection = dir.x * target.x + dir.y * target.y + dir.z * target.z;
   if (projection <= 0 || target.dead) return Infinity;
-  const radius = target.radius + projection * (aiming ? 0.008 : 0.018);
+  const radius = target.radius + projection * (aiming ? 0.008 : 0.018) * (laQuai(target.type) ? 2.5 : 1); // quai con nho, cho trung rong tay hon
   const offsetSq = target.x ** 2 + target.y ** 2 + target.z ** 2 - projection ** 2;
   if (offsetSq > radius ** 2) return Infinity;
   const distance = Math.max(0, projection - Math.sqrt(Math.max(0, radius ** 2 - offsetSq)));
@@ -78,6 +110,32 @@ export function findHit(state, dir, impact = {}) {
   return impact;
 }
 
+/** Cac tia cua mot phat ban. Lech theo so thu tu phat, khong ngau nhien, nen hai may tinh nhu nhau. */
+function cacTia(dir, sung, lan) {
+  if (!sung.toa) return [dir];
+  const n = Math.hypot(dir.x, dir.z), u = n > 1e-4 ? { x: -dir.z / n, y: 0, z: dir.x / n } : { x: 1, y: 0, z: 0 };
+  const v = { x: u.y * dir.z - u.z * dir.y, y: u.z * dir.x - u.x * dir.z, z: u.x * dir.y - u.y * dir.x };
+  const ra = sung.tia > 1 ? [dir] : [];
+  for (let i = ra.length; i < sung.tia; i++) {
+    const goc = sung.tia > 1 ? i / (sung.tia - 1) * 6.2832 + lan * 0.7 : lan * 2.4;
+    const xa = Math.tan(sung.toa * DEG) * (sung.tia > 1 ? (i % 2 ? 1 : 0.6) : Math.sqrt(lan * 0.618 % 1));
+    const a = Math.cos(goc) * xa, b = Math.sin(goc) * xa, x = dir.x + u.x * a + v.x * b, y = dir.y + u.y * a + v.y * b, z = dir.z + u.z * a + v.z * b, l = Math.hypot(x, y, z);
+    ra.push({ x: x / l, y: y / l, z: z / l });
+  }
+  return ra;
+}
+
+/** Mot lan bop co: tra ve tung vien { id, part, x, y, z }. Chu phong va may khach cung dung ham nay. */
+export function tinhPhat(state, dir, lan = state.shots) {
+  const sung = SUNG[state.sung], impact = {};
+  return cacTia(dir, sung, lan).map((h) => {
+    findHit(state, h, impact);
+    let { hit, distance } = impact;
+    if (!hit && sung.no && h.y < 0) distance = Math.min(distance, SAN / h.y); // dan phao no khi cham dat
+    return { id: hit ? hit.id : null, part: hit?.type === 'dragon' ? impact.zone.part : null, x: h.x * distance, y: h.y * distance, z: h.z * distance };
+  });
+}
+
 export function hasTarget(state, dir) {
   for (let i = 0; i < state.drones.length; i++) {
     const d = state.drones[i];
@@ -97,20 +155,21 @@ function removeDead(list) {
   list.length = next;
 }
 
-export function createGame({ rng = Math.random } = {}) {
+/** coQuai false: tran khong co quai dat, de do rieng tran rong va drone */
+export function createGame({ rng = Math.random, coQuai = true } = {}) {
   const state = {
     phase: 'menu', hp: MAX_HP, maxHp: MAX_HP, ammo: MAG_SIZE, magSize: MAG_SIZE,
     reloading: false, reloadT: 0, aiming: false, wave: 0, waveBreak: 0,
     score: 0, combo: 0, kills: 0, shots: 0, hits: 0, best: 0, time: 0,
-    drones: [], bolts: [], pickups: [], won: false, ban: null, guc: 0,
+    drones: [], bolts: [], pickups: [], won: false, ban: null, guc: 0, sung: 'truong',
   };
   let events = [];
   let nextId = 1;
   let reloadElapsed = 0;
   let finale = 0;
-  const impact = {};
   let luotNham = 0;
   let theFire = 0;
+  let datCon = 0, datCho = 0, datThu = 0, datNghi = 0; // quai dat: con phai tha, cho tha, con thu may, nghi giua hai lan can
   const movement = new WeakMap();
   const projectiles = new WeakMap();
 
@@ -144,45 +203,106 @@ export function createGame({ rng = Math.random } = {}) {
     state.drones.push(drone);
   }
 
+  const soQuai = () => { let n = 0; for (const d of state.drones) if (laQuai(d.type)) n++; return n; };
+  const dong = (n) => (state.ban ? Math.round(n * 1.5) : n);
+
   function escorts(phase) {
-    if (state.drones.length < 4) spawnDrone(phase === 3 ? 'gunner' : 'scout', -0.65, 0.12, 8);
-    if (state.drones.length < 4) spawnDrone('scout', 0.65, 0.12, 8);
+    const bay = () => state.drones.length - soQuai();
+    if (bay() < 4) spawnDrone(phase === 3 ? 'gunner' : 'scout', -0.65, 0.12, 8);
+    if (bay() < 4) spawnDrone('scout', 0.65, 0.12, 8);
+  }
+
+  function spawnQuai() {
+    const ban = BAN[state.wave], type = ban.loai[datThu++ % ban.loai.length], stats = QUAI[type];
+    const yaw = (rng() * 2 - 1) * ban.goc * DEG, xa = 9 + rng() * 3;
+    const quai = {
+      id: nextId++, type, x: xa * Math.sin(yaw), y: SAN + stats.radius, z: -xa * Math.cos(yaw), vx: 0, vy: 0, vz: 0,
+      radius: stats.radius, hp: stats.hp, maxHp: stats.hp, charging: 0, flash: 0, dead: false,
+    };
+    movement.set(quai, { yaw, xa, phase: rng() * 6.2832, huong: rng() < 0.5 ? -1 : 1, lui: 0, dai: 0 });
+    state.drones.push(quai);
+    datCon--;
+    eventAt('quaiLen', quai, { droneType: type });
+  }
+
+  /** Quai dat: chay toi, lay da 0,65 giay, can mot cai roi nhay lui. Ca bay chi mot con duoc can moi giay. */
+  function tickQuai(d, m, dt, dangCan) {
+    const stats = QUAI[d.type], oldX = d.x, oldY = d.y, oldZ = d.z;
+    let nhay = 0;
+    if (d.charging > 0) {
+      d.charging += dt / 0.65;
+      if (d.charging >= 1) {
+        d.charging = 0;
+        m.lui = 0.55;
+        datNghi = NGHI_CAN;
+        const nham = chonNguoi();
+        matMau(nham ? state.ban : state, { damage: stats.damage, x: d.x, y: d.y, z: d.z });
+      }
+    } else if (m.lui > 0) {
+      m.lui = Math.max(0, m.lui - dt);
+      m.xa += 5.5 * dt;
+      nhay = Math.sin(m.lui / 0.55 * Math.PI) * 0.45;
+    } else {
+      m.dai += dt;
+      let toc = stats.toc * (1 + (state.wave - 1) * 0.08);
+      if (d.type === 'coc') {
+        const u = (m.dai + m.phase) % 0.95 / 0.95; // 60% dau nhip la bay, con lai ngoi thu
+        nhay = u < 0.6 ? Math.sin(u / 0.6 * Math.PI) * 0.75 : 0;
+        toc = u < 0.6 ? toc / 0.6 : 0;
+      } else if (d.type === 'nhen') m.yaw += Math.cos(m.dai * 2.6 + m.phase) * 1.5 / Math.max(3, m.xa) * dt;
+      if (m.xa > CAN) m.xa = Math.max(CAN, m.xa - toc * dt);
+      else {
+        m.yaw += m.huong * 0.12 * dt;
+        if (!dangCan && datNghi <= 0) {
+          d.charging = 1e-3;
+          eventAt('quaiCan', d, { droneType: d.type });
+        }
+      }
+    }
+    d.x = m.xa * Math.sin(m.yaw);
+    d.y = SAN + stats.radius + nhay;
+    d.z = -m.xa * Math.cos(m.yaw);
+    d.vx = (d.x - oldX) / dt;
+    d.vy = (d.y - oldY) / dt;
+    d.vz = (d.z - oldZ) / dt;
   }
 
   function spawnWave() {
     state.wave++;
     const wave = state.wave;
-    if (wave === 10) {
+    const ban = BAN[wave];
+    datCon = !coQuai ? 0 : ban.dat === Infinity ? Infinity : dong(ban.dat);
+    datCho = 0.6;
+    datThu = 0;
+    datNghi = 1.5;
+    if (wave === BAN_CUOI) {
       spawnDrone('dragon', 0, 0, 11);
       escorts(1);
       events.push({ type: 'waveStart', wave, boss: true, dragon: true });
       return;
     }
-    const boss = wave === 5;
-    const count = Math.min(16, state.ban ? Math.round((wave + 2) * 1.5) : wave + 2);
+    const count = dong(ban.bay.length);
+    const spread = (22 + (wave - 1) * 24) * DEG;
     for (let i = 0; i < count; i++) {
-      const type = i === 0 && boss ? 'boss'
-        : wave >= 3 && i % 5 === 4 ? 'tank'
-          : wave >= 2 && i % 3 === 2 ? 'gunner' : 'scout';
-      const spread = Math.min(175, 22 + (wave - 1) * 22) * DEG;
-      const yaw = i === 0 && boss ? 0 : (2 * i / (count - 1) - 1) * spread;
-      const pitch = (rng() * (wave === 1 ? 10 : 34) - 5) * DEG;
-      spawnDrone(type, yaw, pitch, type === 'boss' ? 11 : 6 + rng() * 5);
+      const yaw = (2 * i / (count - 1) - 1) * spread;
+      const pitch = (rng() * (wave === 1 ? 12 : 26) + 2) * DEG;
+      spawnDrone(ban.bay[i % ban.bay.length], yaw, pitch, 6 + rng() * 5);
     }
-    events.push({ type: 'waveStart', wave, boss });
+    events.push({ type: 'waveStart', wave, boss: false });
   }
 
   function start({ wave = 1, haiNguoi = false } = {}) {
-    if (!Number.isInteger(wave) || wave < 1 || wave > 10) wave = 1;
+    if (!Number.isInteger(wave) || wave < 1 || wave > BAN_CUOI) wave = 1;
+    const bang = SUNG[state.sung].bang;
     events = [];
     Object.assign(state, {
-      phase: 'playing', hp: MAX_HP, ammo: MAG_SIZE, reloading: false, reloadT: 0,
+      phase: 'playing', hp: MAX_HP, ammo: bang, magSize: bang, reloading: false, reloadT: 0,
       aiming: false, wave: wave - 1, waveBreak: 0, score: 0, combo: 0, kills: 0, won: false,
       shots: 0, hits: 0, time: 0, guc: 0,
-      ban: haiNguoi ? { hp: MAX_HP, maxHp: MAX_HP, guc: 0, combo: 0, kills: 0, shots: 0, hits: 0, ammo: MAG_SIZE, reloading: false, aiming: false } : null,
+      ban: haiNguoi ? { hp: MAX_HP, maxHp: MAX_HP, guc: 0, combo: 0, kills: 0, shots: 0, hits: 0, ammo: MAG_SIZE, reloading: false, aiming: false, sung: 'truong' } : null,
     });
     luotNham = 0;
-    theFire = 4;
+    theFire = 0.6;
     state.drones.length = state.bolts.length = state.pickups.length = 0;
     reloadElapsed = 0;
     finale = 0;
@@ -205,14 +325,25 @@ export function createGame({ rng = Math.random } = {}) {
   }
 
   function reload() {
-    if (finale || state.phase !== 'playing' || state.guc || state.reloading || state.ammo === MAG_SIZE) return;
+    if (finale || state.phase !== 'playing' || state.guc || state.reloading || state.ammo === state.magSize) return;
     state.reloading = true;
     state.reloadT = reloadElapsed = 0;
     events.push({ type: 'reloadStart' });
   }
 
+  /** Sung cat di duoc nap day san, nen doi sung luon co dan ngay. Giua tran bam doi luc dang thay dan cung duoc. */
+  function doiSung(ten) {
+    if (finale || state.phase !== 'playing' || state.guc || !coSung(ten) || ten === state.sung) return false;
+    state.sung = ten;
+    state.ammo = state.magSize = SUNG[ten].bang;
+    state.reloading = false;
+    state.reloadT = reloadElapsed = 0;
+    events.push({ type: 'doiSung', sung: ten });
+    return true;
+  }
+
   function clearWave() {
-    if (state.drones.length || state.waveBreak || state.phase !== 'playing') return;
+    if (state.drones.length || datCon > 0 || state.waveBreak || state.phase !== 'playing') return;
     state.bolts.length = 0;
     for (const n of caHai()) if (n.guc) dungDay(n);
     hoi(18);
@@ -229,78 +360,109 @@ export function createGame({ rng = Math.random } = {}) {
     }
     if (state.reloading) return;
 
+    const vien = tinhPhat(state, dir);
     state.ammo--;
-    findHit(state, dir, impact);
-    const { hit, distance } = impact;
-    anDan(state, hit, dir.x * distance, dir.y * distance, dir.z * distance);
+    anDan(state, state.sung, vien);
     if (state.ammo === 0) reload();
   }
 
   /**
    * Phat ban cua dong doi, may ben kia da tu tinh trung theo hinh ho dang thay.
-   * { id, part, x, y, z }: id bo trong la ban truot. Muc tieu da mat thi tinh la truot.
+   * vien: [{ id, part, x, y, z }], id bo trong la vien truot. Muc tieu da mat thi tinh la truot.
    */
-  function fireBan({ id = null, part = null, x, y, z }) {
-    const n = state.ban;
-    if (!n || finale || state.phase !== 'playing' || n.guc || theFire < 1 || ![x, y, z].every(Number.isFinite)) return;
-    theFire--;
-    const hit = id === null ? null : state.drones.find(d => d.id === id && !d.dead) ?? state.bolts.find(b => b.id === id && !b.dead) ?? null;
-    if (hit?.type === 'dragon') {
-      const zone = ZONES.find(v => v.part === part) ?? ZONES[4];
-      impact.zone = zone;
-      impact.dmg = zone.wing && !hit.wings[zone.wing] ? 1 : zone.dmg;
-    }
-    anDan(n, hit, x, y, z);
+  function fireBan({ sung = 'truong', vien = null, id = null, part = null, x, y, z }) {
+    const n = state.ban, ds = vien ?? [{ id, part, x, y, z }], loai = coSung(sung) ? SUNG[sung] : null;
+    if (!n || !loai || finale || state.phase !== 'playing' || n.guc || !ds.length || ds.length > loai.tia) return;
+    const phi = Math.min(0.5, loai.nhip);
+    if (theFire < phi || !ds.every(v => [v.x, v.y, v.z].every(Number.isFinite))) return;
+    theFire -= phi;
+    anDan(n, sung, ds);
   }
 
-  function anDan(n, hit, x, y, z) {
+  const tim = (id) => (id === null ? null : state.drones.find(d => d.id === id && !d.dead) ?? state.bolts.find(b => b.id === id && !b.dead) ?? null);
+
+  /** Tinh ket qua mot phat: gom cac vien vao cung muc tieu, dai bac them sat thuong no xung quanh. */
+  function anDan(n, tenSung, vien) {
+    const sung = SUNG[tenSung], dich = new Map(), [dau] = vien;
+    for (const v of vien) {
+      const hit = tim(v.id);
+      if (!hit) continue;
+      let zone = null, dmg = 1;
+      if (hit.type === 'dragon') {
+        zone = ZONES.find(o => o.part === v.part) ?? ZONES[4];
+        dmg = zone.wing && !hit.wings[zone.wing] ? 1 : zone.dmg;
+      }
+      const cu = dich.get(hit);
+      if (!cu) dich.set(hit, { mat: dmg * sung.sat, zone, dmg, x: v.x, y: v.y, z: v.z });
+      else {
+        cu.mat += dmg * sung.sat;
+        if (dmg > cu.dmg) Object.assign(cu, { zone, dmg, x: v.x, y: v.y, z: v.z });
+      }
+    }
+    if (sung.no) {
+      for (const o of [...state.drones, ...state.bolts]) {
+        if (o.dead || dich.has(o) || o.type === 'dragon' || Math.hypot(o.x - dau.x, o.y - dau.y, o.z - dau.z) > TAM_NO + o.radius) continue;
+        dich.set(o, { mat: sung.no, zone: null, dmg: 1, x: o.x, y: o.y, z: o.z });
+      }
+    }
     n.shots++;
-    events.push({ type: 'shot', hit: Boolean(hit), x, y, z, ...cua(n) });
-    if (!hit) {
+    const shot = { type: 'shot', hit: dich.size > 0, x: dau.x, y: dau.y, z: dau.z, ...cua(n) };
+    if (tenSung !== 'truong') shot.sung = tenSung;
+    if (vien.length > 1) shot.vien = vien.slice(1).map(v => [v.x, v.y, v.z]);
+    events.push(shot);
+    if (sung.no) events.push({ type: 'no', x: dau.x, y: dau.y, z: dau.z, tam: TAM_NO, ...cua(n) });
+    if (!dich.size) {
       n.combo = 0;
       return;
     }
     n.hits++;
+    for (const [hit, k] of dich) {
+      trungDich(n, hit, k);
+      if (finale) return;
+    }
+    removeDead(state.bolts);
+    removeDead(state.drones);
+    clearWave();
+  }
+
+  function trungDich(n, hit, { mat, zone, dmg, x, y, z }) {
     if (!('type' in hit)) {
       hit.dead = true;
       state.score += 25;
       events.push({ type: 'boltDown', x: hit.x, y: hit.y, z: hit.z, ...cua(n), ...(state.ban ? { id: hit.id, di: hit.di } : {}) });
-      removeDead(state.bolts);
       return;
     }
     const dragon = hit.type === 'dragon';
-    hit.hp = Math.max(0, hit.hp - (dragon ? impact.dmg : 1));
+    hit.hp = Math.max(0, hit.hp - mat);
     hit.flash = 1;
-    if (dragon) hitDragon(hit, n, x, y, z);
+    if (dragon) hitDragon(hit, n, zone, dmg, mat, x, y, z);
     else eventAt('droneHit', hit, cua(n));
     if (hit.hp > 0) return;
     hit.dead = true;
     n.kills++;
     n.combo++;
     const points = dragon ? TYPES.dragon.points
-      : Math.round(TYPES[hit.type].points * (1 + Math.min(10, n.combo - 1) * 0.1));
+      : Math.round((TYPES[hit.type] ?? QUAI[hit.type]).points * (1 + Math.min(10, n.combo - 1) * 0.1));
     state.score += points;
+    if (laQuai(hit.type) && !n.guc) n.hp = Math.min(MAX_HP, n.hp + HOI_HA_QUAI);
     eventAt('droneDown', hit, { droneType: hit.type, points, combo: n.combo, ...cua(n) });
     if (dragon) {
       state.drones.length = state.bolts.length = 0;
+      datCon = 0;
       finale = 2.6;
-      return;
     }
-    removeDead(state.drones);
-    clearWave();
   }
 
   function breathDelay(phase) {
     return phase === 3 ? 3.5 + rng() * 1.5 : 5 + rng() * 2;
   }
 
-  function hitDragon(d, n, x, y, z) {
+  function hitDragon(d, n, { part, wing }, dmg, mat, x, y, z) {
     const m = movement.get(d);
-    const { zone: { part, wing }, dmg } = impact;
     events.push({ type: 'droneHit', id: d.id, x, y, z, part, dmg, crit: dmg >= 2, ...cua(n) });
     let stun = false;
     if (wing && d.wings[wing] > 0) {
-      d.wings[wing] = Math.max(0, d.wings[wing] - dmg / (state.ban ? 24 : 16));
+      d.wings[wing] = Math.max(0, d.wings[wing] - mat / (state.ban ? 24 : 16));
       if (!d.wings[wing]) {
         state.score += 500;
         events.push({ type: 'dragonPart', id: d.id, x, y, z, part });
@@ -309,7 +471,7 @@ export function createGame({ rng = Math.random } = {}) {
     }
     if (!d.hp) return;
     if (d.charging && (part === 'core' || part === 'head')) {
-      m.weakDamage += dmg;
+      m.weakDamage += mat;
       stun = m.weakDamage >= (state.ban ? 15 : 9);
     }
     while (d.phase < 3 && d.hp <= d.maxHp * (d.phase === 1 ? 0.66 : 0.33)) {
@@ -403,6 +565,21 @@ export function createGame({ rng = Math.random } = {}) {
     state.bolts.push(bolt);
   }
 
+  function matMau(n, { damage, x, y, z }) {
+    if (n.guc) return;
+    n.hp = Math.max(0, n.hp - damage);
+    n.combo = 0;
+    events.push({ type: 'playerHit', damage, x, y, z, ...cua(n) });
+    if (n.hp > 0) return;
+    if (!state.ban || (n === state ? state.ban : state).guc) {
+      endGame();
+      return;
+    }
+    n.guc = HOI_SINH;
+    if (n === state) { state.aiming = state.reloading = false; state.reloadT = 0; state.ammo = state.magSize; }
+    events.push({ type: 'guc', giay: HOI_SINH, ...cua(n) });
+  }
+
   function endGame(won = false) {
     const newBest = state.score > state.best;
     state.best = Math.max(state.score, state.best);
@@ -414,7 +591,7 @@ export function createGame({ rng = Math.random } = {}) {
 
   function tick(dt) {
     state.time += dt;
-    theFire = Math.min(4, theFire + dt * 9);
+    theFire = Math.min(0.6, theFire + dt * 1.26);
     if (finale > 0) {
       finale -= dt;
       if (finale <= 1e-9) endGame(true);
@@ -423,9 +600,9 @@ export function createGame({ rng = Math.random } = {}) {
     if (state.ban) for (const n of caHai()) if (n.guc && (n.guc -= dt) <= 1e-9) dungDay(n);
     if (state.reloading) {
       reloadElapsed += dt;
-      state.reloadT = Math.min(1, reloadElapsed / RELOAD_SECONDS);
-      if (reloadElapsed >= RELOAD_SECONDS) {
-        state.ammo = MAG_SIZE;
+      state.reloadT = Math.min(1, reloadElapsed / SUNG[state.sung].nap);
+      if (reloadElapsed >= SUNG[state.sung].nap) {
+        state.ammo = state.magSize;
         state.reloading = false;
         state.reloadT = 0;
         events.push({ type: 'reloadEnd' });
@@ -437,8 +614,17 @@ export function createGame({ rng = Math.random } = {}) {
       return;
     }
 
-    let charging = 0;
-    for (let i = 0; i < state.drones.length; i++) if (state.drones[i].charging > 0) charging++;
+    datNghi -= dt;
+    if (datCon > 0) {
+      datCho -= dt;
+      if (datCho <= 0 && soQuai() < dong(BAN[state.wave].cungLuc)) {
+        spawnQuai();
+        datCho = BAN[state.wave].nhip * (0.7 + rng() * 0.6) / (state.ban ? 1.5 : 1);
+      }
+    }
+
+    let charging = 0, dangCan = 0;
+    for (const d of state.drones) if (d.charging > 0) { if (laQuai(d.type)) dangCan++; else charging++; }
     for (let i = 0; i < state.drones.length; i++) {
       const drone = state.drones[i];
       const motion = movement.get(drone);
@@ -447,6 +633,13 @@ export function createGame({ rng = Math.random } = {}) {
         if (drone.charging) charging--;
         tickDragon(drone, motion, dt, charging);
         if (drone.charging) charging++;
+        continue;
+      }
+      if (laQuai(drone.type)) {
+        if (drone.charging) dangCan--;
+        tickQuai(drone, motion, dt, dangCan);
+        if (drone.charging) dangCan++;
+        if (state.phase !== 'playing') return;
         continue;
       }
       const stats = TYPES[drone.type];
@@ -501,19 +694,8 @@ export function createGame({ rng = Math.random } = {}) {
         bolt.dead = true;
         const source = projectiles.get(bolt);
         const n = bolt.nham ? state.ban : state;
-        if (n.guc) continue;
-        n.hp = Math.max(0, n.hp - source.damage);
-        n.combo = 0;
-        events.push({ type: 'playerHit', damage: source.damage, x: source.x, y: source.y, z: source.z, ...cua(n) });
-        if (n.hp === 0) {
-          if (!state.ban || (n === state ? state.ban : state).guc) {
-            endGame();
-            break;
-          }
-          n.guc = HOI_SINH;
-          if (n === state) { state.aiming = state.reloading = false; state.reloadT = 0; state.ammo = MAG_SIZE; }
-          events.push({ type: 'guc', giay: HOI_SINH, ...cua(n) });
-        }
+        matMau(n, source);
+        if (state.phase !== 'playing') break;
       } else {
         bolt.x += bolt.vx * dt;
         bolt.y += bolt.vy * dt;
@@ -548,5 +730,5 @@ export function createGame({ rng = Math.random } = {}) {
     removeDead(state.bolts);
   }
 
-  return { state, start, pause, resume, setAiming, reload, fire, fireBan, boBan, step, drainEvents };
+  return { state, start, pause, resume, setAiming, reload, doiSung, fire, fireBan, boBan, step, drainEvents };
 }

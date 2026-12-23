@@ -2042,7 +2042,11 @@ export function createAudio() {
     return { src, gain: g, t0 };
   }
 
-  function playShot() {
+  // Moi khau mot giong: cao do, am luong, va tieng tram them duoi cung
+  const QUAI_NOTE = { bo: 260, nhen: 210, coc: 180, rua: 120 };
+  const GIONG = { truong: [1, 1, 0], hoacai: [0.74, 1, 0.5], may: [1.22, 0.72, 0], phao: [0.56, 1, 0.8] };
+  function playShot(sung = 'truong') {
+    const [cao, to, tram] = GIONG[sung] ?? GIONG.truong;
     // Chon bien the da tinh san, tranh lap lai lien tiep
     const ready = [];
     for (let i = 0; i < SHOT_VARIANTS; i++) {
@@ -2057,10 +2061,11 @@ export function createAudio() {
     lastShotIdx = chosen;
 
     // Lech cao do +-6%, bo loc +-6%, am luong +-0.8 dB
-    const rate = 0.94 + Math.random() * 0.12;
+    const rate = (0.94 + Math.random() * 0.12) * cao;
     const fltCenter = 2200 * (0.94 + Math.random() * 0.12);
     const fltDb = (Math.random() - 0.5) * 1.4;
-    const gain = dbToLin((Math.random() * 2 - 1) * 0.8);
+    const gain = dbToLin((Math.random() * 2 - 1) * 0.8) * to;
+    if (tram) playTone(masterGain, 'sine', 120, 38, 0.26, tram * 0.5, 0, 0);
 
     // Giam nhe duoi cu neu ban lien thanh chong > 3 phat de khong u hay vo
     const now = ctx.currentTime;
@@ -2147,7 +2152,24 @@ export function createAudio() {
 
     switch (ev.type) {
       case 'shot': {
-        playShot();
+        playShot(ev.sung);
+        break;
+      }
+
+      case 'no': {
+        playBuffer(ensureExplosionBuffer(), out, { rate: 0.66, gain: 1 });
+        break;
+      }
+
+      case 'doiSung': {
+        playBuffer(ensureCueBuffer('sac'), masterGain, { rate: 1.12, gain: 0.8 });
+        break;
+      }
+
+      case 'quaiCan': {
+        // Quai lay da: tieng rit nho vong len, du bao de quay sang ban
+        playTone(out, 'triangle', 300, 620, 0.24, 0.13, 0, 1800);
+        playTone(out, 'square', 90, 130, 0.22, 0.05, 0.02, 700);
         break;
       }
 
@@ -2179,6 +2201,14 @@ export function createAudio() {
       case 'droneDown': {
         if (ev.droneType === 'dragon') {
           playBuffer(ensureDragonBuffer('dragonDown'), masterGain, { gain: 0.69 });
+          break;
+        }
+        if (ev.droneType in QUAI_NOTE) {
+          // Quai nho xep gon: mot cai "bup" va mot not diem, nho hon drone no vi ban ha lien tuc
+          const cao = QUAI_NOTE[ev.droneType] * (0.94 + Math.random() * 0.12), not = COMBO_NOTES[Math.min(COMBO_NOTES.length, Math.max(1, ev.combo || 1)) - 1];
+          playTone(out, 'sine', cao * 2.1, cao * 0.7, 0.13, 0.3, 0, 0);
+          playNoise(out, 1500, 420, 1, 0.1, 0.34);
+          playTone(out, 'triangle', not, not, 0.11, 0.07, 0.05, 3200);
           break;
         }
         const boss = ev.droneType === 'boss';
