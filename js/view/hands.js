@@ -88,16 +88,26 @@ export function buildHands(kit, sung) {
   const _chg = new THREE.Vector3(A.charge.x, A.charge.y, 0);
   const _magHold = new THREE.Vector3();
 
+  // Nam vao nua duoi cua bang dan / trong dan / binh nang luong tuy theo khau dang cam
   function theoPin(pin, ra) {
-    ra.set(pin.position.x, pin.position.y - 0.020, 0);
+    const lech = sung.magHoldOffset;
+    ra.set(
+      pin.position.x + (lech ? lech.x : 0),
+      pin.position.y + (lech ? lech.y : -0.020),
+      0
+    );
     return ra;
   }
 
-  /** t: null hoac 0..1 tien do thay bang; coPull: 0..1 bóp cò; tre: { x, z, dz } */
+  /** t: null hoac 0..1 tien do thay bang; coPull: 0..1 bop co; tre: { x, z, dz } */
   function update(t, _khuyuTrai, _khuyuPhai, coPull = 0, tre = null) {
     const c = kep(coPull, 0, 1);
     const tx = tre ? kep(tre.z || 0, -0.025, 0.025) * 0.28 : 0;
     const ty = tre ? kep(tre.x || 0, -0.025, 0.025) * 0.28 : 0;
+
+    // Doc dong diem neo tu sung de doi sung (vd: dai bac dich tay cam truoc) cap nhat ngay
+    _fg.set(A.foregrip.x, A.foregrip.y, 0);
+    _chg.set(A.charge.x, A.charge.y, 0);
 
     // Tay phai luon nam bang sung, co nhe theo nhip bop co va tre luc giat
     gPhai.position.set(A.grip.x + c * 0.005 + tx, A.grip.y + c * 0.004 + ty, 0);

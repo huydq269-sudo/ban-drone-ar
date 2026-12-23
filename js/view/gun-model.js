@@ -1,30 +1,84 @@
 import * as THREE from 'three';
 
 /**
- * Khau sung kieu anh that tach lop (.webp nen trong suot tu Nano Banana).
+ * Khau sung kieu anh that tach lop (.webp nen trong suot).
  * Giu nguyen ten ham buildGun(kit), cac moc thay dan (rutra 0.19, cam 0.64, sac 0.69, len 0.80)
- * va giao dien tra ve tuong thich hoan toan voi gun.js va soi-tay.html.
+ * va giao dien tra ve tuong thich hoan toan voi gun.js, hands.js va soi-tay.html.
  */
+const REF_W = 920;
+const REF_H = 714;
 const GUN_W = 0.72;
-const GUN_H = GUN_W * (714 / 920);
+const GUN_H = GUN_W * (REF_H / REF_W);
 const MAG_W = GUN_W * 0.168;
 const MAG_H = MAG_W * (480 / 292);
 
-const ANCHORS = {
-  muzzle: new THREE.Vector3(-0.472 * GUN_W, 0.398 * GUN_H, 0.018),
-  eject: new THREE.Vector3(0.085 * GUN_W, 0.245 * GUN_H, 0.020),
-  foregrip: new THREE.Vector3(-0.282 * GUN_W, 0.012 * GUN_H, 0),
-  mag: new THREE.Vector3(-0.014 * GUN_W, -0.212 * GUN_H, -0.014),
-  grip: new THREE.Vector3(0.167 * GUN_W, -0.286 * GUN_H, 0),
-  charge: new THREE.Vector3(-0.155 * GUN_W, 0.248 * GUN_H, 0.010),
-};
+const pxX = (x) => (x / REF_W - 0.5) * GUN_W;
+const pxY = (y) => (0.5 - y / REF_H) * GUN_H;
+const pxW = (w) => (w / REF_W) * GUN_W;
+const pxH = (h) => (h / REF_H) * GUN_H;
 
-function napAnh(ten) {
-  const tex = new THREE.TextureLoader().load(new URL(`../../assets/${ten}`, import.meta.url).href);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
+const TRUONG_MUZZLE = [-0.472 * GUN_W, 0.398 * GUN_H, 0.018];
+const TRUONG_EJECT = [0.085 * GUN_W, 0.245 * GUN_H, 0.020];
+const TRUONG_FOREGRIP = [-0.282 * GUN_W, 0.012 * GUN_H, 0];
+const TRUONG_MAG = [-0.014 * GUN_W, -0.212 * GUN_H, -0.014];
+const TRUONG_GRIP = [0.167 * GUN_W, -0.286 * GUN_H, 0];
+const TRUONG_CHARGE = [-0.155 * GUN_W, 0.248 * GUN_H, 0.010];
+
+// Bang cau hinh moi khau sung (them khau moi chi can them mot dong tai day)
+export const CAU_HINH_SUNG = Object.freeze({
+  truong: {
+    ma: 'truong',
+    than: 'sung-than.webp', thanW: GUN_W, thanH: GUN_H, thanX: 0, thanY: 0,
+    bang: 'sung-bang.webp', bangW: MAG_W, bangH: MAG_H, bangX: TRUONG_MAG[0], bangY: TRUONG_MAG[1], bangZ: TRUONG_MAG[2], bangRot: -0.02,
+    muzzle: TRUONG_MUZZLE, eject: TRUONG_EJECT, foregrip: TRUONG_FOREGRIP, grip: TRUONG_GRIP, charge: TRUONG_CHARGE,
+    tayNap: [0, -0.020], lui: [0, 0, 0], giat: 1.0,
+    lua: { sx: 1.0, sy: 1.0, mauNen: 0xff7a1e, mauTia: 0xffffff, nenTrang: false, beNgang: false },
+    vo: { co: true, tiLe: 1.0, mau: 'dong' },
+    napMau: { vong: 0x7df6ff, chop: 0xc8f4f8, tia: 0xffc46b, kheY: 0.16 },
+    anhBan: [1.0, 0.92, 0.82],
+  },
+  hoacai: {
+    ma: 'hoacai',
+    than: 'sung-hoacai.webp', thanW: pxW(919), thanH: pxH(706), thanX: pxX(456.5), thanY: pxY(356),
+    bang: 'sung-hoacai-bang.webp', bangW: pxW(214), bangH: pxH(251), bangX: pxX(408), bangY: pxY(464.5), bangZ: -0.014, bangRot: 0,
+    muzzle: [pxX(50), pxY(105), 0.018], eject: TRUONG_EJECT, foregrip: TRUONG_FOREGRIP, grip: TRUONG_GRIP, charge: TRUONG_CHARGE,
+    tayNap: [-0.015, -0.048], lui: [0, 0, 0], giat: 1.6,
+    lua: { sx: 1.55, sy: 1.1, mauNen: 0xff7a1e, mauTia: 0xffffff, nenTrang: false, beNgang: true },
+    vo: { co: true, tiLe: 1.5, mau: 'do' },
+    napMau: { vong: 0xff9228, chop: 0xffbe68, tia: 0xff8a24, kheY: 0.22 },
+    anhBan: [1.0, 0.88, 0.76],
+  },
+  phao: {
+    ma: 'phao',
+    than: 'sung-phao.webp', thanW: pxW(996), thanH: pxH(738), thanX: pxX(418), thanY: pxY(338),
+    bang: 'sung-phao-bang.webp', bangW: pxW(194), bangH: pxH(169), bangX: pxX(392), bangY: pxY(435.5), bangZ: -0.014, bangRot: 0,
+    muzzle: [pxX(-27), pxY(108), 0.018], eject: TRUONG_EJECT,
+    foregrip: [TRUONG_FOREGRIP[0] - pxW(10), TRUONG_FOREGRIP[1] - pxH(10), 0], grip: TRUONG_GRIP, charge: TRUONG_CHARGE,
+    tayNap: [-0.010, -0.036], lui: [0.015, -0.020, -0.080], giat: 2.0,
+    lua: { sx: 1.5, sy: 1.5, mauNen: 0x7a30ff, mauTia: 0xffffff, nenTrang: true, beNgang: false },
+    vo: { co: false, tiLe: 0, mau: 'dong' },
+    napMau: { vong: 0xb060ff, chop: 0xd094ff, tia: 0xb060ff, kheY: 0.22 },
+    anhBan: [0.94, 0.84, 1.0],
+  },
+  // Sung may tam dung hinh sung truong; khi co anh moi chi sua dong nay
+  may: {
+    ma: 'may',
+    than: 'sung-than.webp', thanW: GUN_W, thanH: GUN_H, thanX: 0, thanY: 0,
+    bang: 'sung-bang.webp', bangW: MAG_W, bangH: MAG_H, bangX: TRUONG_MAG[0], bangY: TRUONG_MAG[1], bangZ: TRUONG_MAG[2], bangRot: -0.02,
+    muzzle: TRUONG_MUZZLE, eject: TRUONG_EJECT, foregrip: TRUONG_FOREGRIP, grip: TRUONG_GRIP, charge: TRUONG_CHARGE,
+    tayNap: [0, -0.020], lui: [0, 0, 0], giat: 0.5,
+    lua: { sx: 0.7, sy: 0.7, mauNen: 0xff7a1e, mauTia: 0xffffff, nenTrang: false, beNgang: false },
+    vo: { co: true, tiLe: 0.8, mau: 'dong' },
+    napMau: { vong: 0x7df6ff, chop: 0xc8f4f8, tia: 0xffc46b, kheY: 0.16 },
+    anhBan: [1.0, 0.92, 0.82],
+  },
+});
+
+export function layCauHinh(ma) {
+  return (ma && Object.hasOwn(CAU_HINH_SUNG, ma)) ? CAU_HINH_SUNG[ma] : CAU_HINH_SUNG.truong;
 }
+
+const loader = new THREE.TextureLoader();
 
 export function buildGun(kit) {
   const group = new THREE.Group();
@@ -37,65 +91,112 @@ export function buildGun(kit) {
   rigRoot.name = 'PhotoRigRoot';
   recoilRoot.add(rigRoot);
 
-  const thanTex = napAnh('sung-than.webp');
-  const bangTex = napAnh('sung-bang.webp');
-
-  const gunMat = new THREE.MeshBasicMaterial({
-    map: thanTex,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    toneMapped: false,
-  });
-  gunMat.forceSinglePass = true;
-  const gunMesh = new THREE.Mesh(new THREE.PlaneGeometry(GUN_W, GUN_H), gunMat);
-  gunMesh.name = 'gun_photo_body';
-  gunMesh.renderOrder = 2;
-  rigRoot.add(gunMesh);
-
-  // Bang dan dat phia sau than sung (z < 0, renderOrder 1) de khi truot len/xuong chui gon vao khe
-  const magGeo = new THREE.PlaneGeometry(MAG_W, MAG_H);
-  function taoPin() {
-    const g = new THREE.Group();
-    const m = new THREE.MeshBasicMaterial({
-      map: bangTex,
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      toneMapped: false,
-    });
-    m.forceSinglePass = true;
-    const mesh = new THREE.Mesh(magGeo, m);
-    mesh.renderOrder = 1;
-    g.add(mesh);
-    g.userData = { m, q: { material: { opacity: 0 } } };
-    rigRoot.add(g);
-    return g;
+  const texCache = new Map();
+  function napAnh(ten) {
+    let tex = texCache.get(ten);
+    if (!tex) {
+      tex = loader.load(new URL(`../../assets/${ten}`, import.meta.url).href);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      texCache.set(ten, tex);
+    }
+    return tex;
   }
-  const pinCu = taoPin();
-  const pinMoi = taoPin();
+
+  // Nap san tat ca anh than va bang dan trong cay doi tuong de view.js day len GPU truoc
+  const thanTheoFile = new Map();
+  const bangCuTheoFile = new Map();
+  const bangMoiTheoFile = new Map();
+
+  const pinCu = new THREE.Group();
+  pinCu.name = 'MagOld';
+  const pinMoi = new THREE.Group();
+  pinMoi.name = 'MagNew';
   pinMoi.visible = false;
+  rigRoot.add(pinCu, pinMoi);
 
-  const O_PIN = ANCHORS.mag;
-  function datPin(g, x, y, z, rz, doMo, sang) {
-    g.position.set(O_PIN.x + x, O_PIN.y + y, O_PIN.z + z);
-    g.rotation.set(0, 0, -0.02 + rz);
-    g.userData.m.opacity = doMo;
-    g.userData.m.color.setScalar(0.55 + 0.45 * sang);
+  const danhSach = Object.values(CAU_HINH_SUNG);
+  for (let i = 0; i < danhSach.length; i++) {
+    const cfg = danhSach[i];
+
+    if (!thanTheoFile.has(cfg.than)) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: napAnh(cfg.than),
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      });
+      mat.forceSinglePass = true;
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(cfg.thanW, cfg.thanH), mat);
+      mesh.name = `gun_body_${cfg.ma}`;
+      mesh.position.set(cfg.thanX, cfg.thanY, 0);
+      mesh.renderOrder = 2;
+      mesh.visible = false;
+      rigRoot.add(mesh);
+      thanTheoFile.set(cfg.than, { mesh, mat });
+    }
+
+    if (!bangCuTheoFile.has(cfg.bang)) {
+      const bangTex = napAnh(cfg.bang);
+      const magGeo = new THREE.PlaneGeometry(cfg.bangW, cfg.bangH);
+
+      const matCu = new THREE.MeshBasicMaterial({
+        map: bangTex,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      });
+      matCu.forceSinglePass = true;
+      const meshCu = new THREE.Mesh(magGeo, matCu);
+      meshCu.renderOrder = 1;
+      meshCu.visible = false;
+      pinCu.add(meshCu);
+      bangCuTheoFile.set(cfg.bang, { mesh: meshCu, mat: matCu });
+
+      const matMoi = new THREE.MeshBasicMaterial({
+        map: bangTex,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      });
+      matMoi.forceSinglePass = true;
+      const meshMoi = new THREE.Mesh(magGeo, matMoi);
+      meshMoi.renderOrder = 1;
+      meshMoi.visible = false;
+      pinMoi.add(meshMoi);
+      bangMoiTheoFile.set(cfg.bang, { mesh: meshMoi, mat: matMoi });
+    }
   }
+
+  const thanEntries = Array.from(thanTheoFile.entries());
+  const bangCuEntries = Array.from(bangCuTheoFile.entries());
+  const bangMoiEntries = Array.from(bangMoiTheoFile.entries());
+
+  const anchors = {
+    muzzle: new THREE.Vector3(...TRUONG_MUZZLE),
+    eject: new THREE.Vector3(...TRUONG_EJECT),
+    foregrip: new THREE.Vector3(...TRUONG_FOREGRIP),
+    mag: new THREE.Vector3(...TRUONG_MAG),
+    grip: new THREE.Vector3(...TRUONG_GRIP),
+    charge: new THREE.Vector3(...TRUONG_CHARGE),
+  };
+  const magHoldOffset = new THREE.Vector2(0, -0.020);
 
   // Diem dau nong va khe hat vo chinh xac tren lop anh sung
   const muzzlePoint = new THREE.Object3D();
   muzzlePoint.name = 'MuzzlePoint';
-  muzzlePoint.position.copy(ANCHORS.muzzle);
+  muzzlePoint.position.copy(anchors.muzzle);
   rigRoot.add(muzzlePoint);
 
   const ejectPoint = new THREE.Object3D();
   ejectPoint.name = 'EjectPoint';
-  ejectPoint.position.copy(ANCHORS.eject);
+  ejectPoint.position.copy(anchors.eject);
   rigRoot.add(ejectPoint);
 
-  // Giua hai ham tuong thich (holoReticle nam san trong anh sung-than.webp)
+  // Giua hai ham tuong thich (holoReticle nam san trong anh sung)
   const holoReticle = new THREE.Object3D();
   holoReticle.visible = false;
   rigRoot.add(holoReticle);
@@ -112,16 +213,13 @@ export function buildGun(kit) {
       blending,
       toneMapped: false,
     }));
-    x.position.set(O_PIN.x, O_PIN.y + MAG_H * 0.16, 0.024);
     x.renderOrder = 6;
     x.visible = false;
     rigRoot.add(x);
     return x;
   };
-  const vong = vat(kit.textures.shockwaveRing, THREE.AdditiveBlending);
+  const vong = vat(kit.textures.vongTrang || kit.textures.shockwaveRing, THREE.AdditiveBlending);
   const chop = vat(kit.textures.sparkBurst, THREE.AdditiveBlending);
-  vong.material.color.set(0x7df6ff);
-  chop.material.color.set(0xc8f4f8);
 
   const SO_TIA = 12;
   const tia = new THREE.InstancedMesh(
@@ -150,10 +248,20 @@ export function buildGun(kit) {
   const st = new THREE.Vector3();
   const Y1 = new THREE.Vector3(0, 1, 0);
 
-  const kep = (x) => Math.min(1, Math.max(0, x));
-  const doan = (t, a, b) => kep((t - a) / (b - a));
-  const em = (x) => x * x * (3 - 2 * x);
-  const raNhanh = (x) => 1 - (1 - x) ** 3;
+  let cfgHien = CAU_HINH_SUNG.truong;
+  let gunMat = thanTheoFile.get(cfgHien.than).mat;
+  let slotX = cfgHien.bangX;
+  let slotY = cfgHien.bangY + cfgHien.bangH * cfgHien.napMau.kheY;
+
+  pinCu.userData = { m: bangCuTheoFile.get(cfgHien.bang).mat, q: { material: { opacity: 0 } } };
+  pinMoi.userData = { m: bangMoiTheoFile.get(cfgHien.bang).mat, q: { material: { opacity: 0 } } };
+
+  function datPin(g, x, y, z, rz, doMo, sang) {
+    g.position.set(anchors.mag.x + x, anchors.mag.y + y, anchors.mag.z + z);
+    g.rotation.set(0, 0, cfgHien.bangRot + rz);
+    g.userData.m.opacity = doMo;
+    g.userData.m.color.setScalar(0.55 + 0.45 * sang);
+  }
 
   // Lo xo giat co buoc co dinh (1/240s) de 30/60/120 Hz giat va nay giong nhau, khong troi goc
   let kickZ = 0;
@@ -169,17 +277,95 @@ export function buildGun(kit) {
   let tuSlam = 9;
   let truoc = null;
 
+  function setSung(ma) {
+    const cfg = layCauHinh(ma);
+    cfgHien = cfg;
+
+    for (let i = 0; i < thanEntries.length; i++) {
+      const [file, e] = thanEntries[i];
+      const on = file === cfg.than;
+      e.mesh.visible = on;
+      if (on) {
+        e.mesh.position.set(cfg.thanX, cfg.thanY, 0);
+        e.mat.color.setRGB(1, 1, 1);
+        gunMat = e.mat;
+      }
+    }
+    for (let i = 0; i < bangCuEntries.length; i++) {
+      const [file, e] = bangCuEntries[i];
+      const on = file === cfg.bang;
+      e.mesh.visible = on;
+      if (on) pinCu.userData.m = e.mat;
+    }
+    for (let i = 0; i < bangMoiEntries.length; i++) {
+      const [file, e] = bangMoiEntries[i];
+      const on = file === cfg.bang;
+      e.mesh.visible = on;
+      if (on) pinMoi.userData.m = e.mat;
+    }
+
+    anchors.muzzle.set(cfg.muzzle[0], cfg.muzzle[1], cfg.muzzle[2]);
+    anchors.eject.set(cfg.eject[0], cfg.eject[1], cfg.eject[2]);
+    anchors.foregrip.set(cfg.foregrip[0], cfg.foregrip[1], cfg.foregrip[2]);
+    anchors.mag.set(cfg.bangX, cfg.bangY, cfg.bangZ);
+    anchors.grip.set(cfg.grip[0], cfg.grip[1], cfg.grip[2]);
+    anchors.charge.set(cfg.charge[0], cfg.charge[1], cfg.charge[2]);
+    magHoldOffset.set(cfg.tayNap[0], cfg.tayNap[1]);
+
+    muzzlePoint.position.copy(anchors.muzzle);
+    ejectPoint.position.copy(anchors.eject);
+
+    slotX = cfg.bangX;
+    slotY = cfg.bangY + cfg.bangH * cfg.napMau.kheY;
+    vong.position.set(slotX, slotY, 0.024);
+    chop.position.set(slotX, slotY, 0.024);
+    vong.material.color.setHex(cfg.napMau.vong);
+    chop.material.color.setHex(cfg.napMau.chop);
+    tia.material.color.setHex(cfg.napMau.tia);
+
+    tuSlam = 9;
+    truoc = null;
+    vong.visible = chop.visible = tia.visible = false;
+    datPin(pinCu, 0, 0, 0, 0, 1, 1);
+    pinCu.visible = true;
+    pinMoi.visible = false;
+    return cfg;
+  }
+
+  setSung('truong');
+
+  const kep = (x) => Math.min(1, Math.max(0, x));
+  const doan = (t, a, b) => kep((t - a) / (b - a));
+  const em = (x) => x * x * (3 - 2 * x);
+  const raNhanh = (x) => 1 - (1 - x) ** 3;
+
+  // Khoa bien giat tuyet doi de hoa cai/dai bac khong che tam, sung may 12 phat/giay khong troi
+  const MAX_KICK_Z = 0.20;
+  const MAX_KICK_X = 0.095;
+  const MAX_KICK_Y = 0.075;
+  const MAX_ROLL = 0.135;
+
   function triggerRecoil(amount = 1.0) {
     shotNum++;
     const dir = shotNum % 2 === 0 ? -1 : -0.7;
-    kickZ = Math.min(0.145 * amount, kickZ * 0.22 + 0.115 * amount);
-    velZ = 0.55 * amount;
-    kickX = Math.min(0.068 * amount, kickX * 0.20 + 0.052 * amount);
-    velX = 0.24 * amount;
-    kickY = Math.max(-0.045 * amount, kickY * 0.20 - 0.024 * amount);
-    velY = -0.10 * amount;
-    roll = Math.max(-0.095 * amount, Math.min(0.095 * amount, roll * 0.22 + dir * 0.068 * amount));
-    velRoll = dir * 0.26 * amount;
+    const a = Math.max(0, Math.min(2.2, amount));
+    kickZ = Math.min(MAX_KICK_Z, Math.min(0.145 * a, kickZ * 0.22 + 0.115 * a));
+    velZ = Math.min(0.82, 0.55 * a);
+    kickX = Math.min(MAX_KICK_X, Math.min(0.068 * a, kickX * 0.20 + 0.052 * a));
+    velX = Math.min(0.36, 0.24 * a);
+    kickY = Math.max(-MAX_KICK_Y, Math.max(-0.045 * a, kickY * 0.20 - 0.024 * a));
+    velY = Math.max(-0.18, -0.10 * a);
+    const limR = Math.min(MAX_ROLL, 0.095 * a);
+    roll = Math.max(-limR, Math.min(limR, roll * 0.22 + dir * 0.068 * a));
+    velRoll = Math.max(-0.42, Math.min(0.42, dir * 0.26 * a));
+  }
+
+  function resetState() {
+    kickZ = velZ = kickX = velX = kickY = velY = roll = velRoll = nay = 0;
+    shotNum = 0;
+    tuSlam = 9;
+    truoc = null;
+    vong.visible = chop.visible = tia.visible = false;
   }
 
   function reloadPose(t) {
@@ -222,6 +408,10 @@ export function buildGun(kit) {
       roll += velRoll * h;
       rem -= h;
     }
+    kickZ = Math.max(-0.04, Math.min(MAX_KICK_Z, kickZ));
+    kickX = Math.max(-0.04, Math.min(MAX_KICK_X, kickX));
+    kickY = Math.max(-MAX_KICK_Y, Math.min(0.025, kickY));
+    roll = Math.max(-MAX_ROLL, Math.min(0.11, roll));
     nay *= Math.exp(-dt * 9);
     tuSlam += dt;
 
@@ -253,8 +443,8 @@ export function buildGun(kit) {
     }
     truoc = t;
 
-    // Anh sang am phan chieu nhe len than sung khi vua ban
-    if (firing) gunMat.color.setRGB(1.0, 0.92, 0.82);
+    // Anh sang phan chieu nhe len than sung khi vua ban
+    if (firing) gunMat.color.setRGB(cfgHien.anhBan[0], cfgHien.anhBan[1], cfgHien.anhBan[2]);
     else gunMat.color.setRGB(1.0, 1.0, 1.0);
 
     // Hieu ung lap bang ngan 0.18s tai dung khe cam
@@ -270,7 +460,7 @@ export function buildGun(kit) {
       tia.material.opacity = 0.90 * (1 - u);
       for (let i = 0; i < SO_TIA; i++) {
         const rDist = 0.02 + raNhanh(u) * (0.09 + (i % 3) * 0.028);
-        vt.set(O_PIN.x + huong[i].x * rDist, O_PIN.y + MAG_H * 0.16 + huong[i].y * rDist, 0.026);
+        vt.set(slotX + huong[i].x * rDist, slotY + huong[i].y * rDist, 0.026);
         qt.setFromUnitVectors(Y1, huong[i]);
         st.set(1, 1.0 - u * 0.65, 1);
         tia.setMatrixAt(i, mt.compose(vt, qt, st));
@@ -299,7 +489,8 @@ export function buildGun(kit) {
     ejectPoint,
     holoReticle,
     coreGlows,
-    anchors: ANCHORS,
+    anchors,
+    magHoldOffset,
     gunWidth: GUN_W,
     gunHeight: GUN_H,
     magWidth: MAG_W,
@@ -307,6 +498,9 @@ export function buildGun(kit) {
     reloadPose,
     pinCu,
     pinMoi,
+    setSung,
+    layCauHinh,
+    resetState,
     triggerRecoil,
     update,
   };
