@@ -1,7 +1,7 @@
 /**
- * Tactical HUD & Screen Controller.
+ * Bang so va cac man hinh.
  * Contract: createUI() -> { on(name, cb), showScreen(name, data), update(state, aimInfo), handleEvent(ev) }
- * Zero unnecessary DOM writes in update(): every field is diffed against cached state.
+ * Zero unnecessary DOM writes in update(): every value is diffed against cached state.
  */
 export function createUI() {
   const listeners = new Map();
@@ -24,6 +24,16 @@ export function createUI() {
       cb(arg);
     }
     return true;
+  }
+
+  const reducedMotionQuery = window.matchMedia
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+  let prefersReducedMotion = Boolean(reducedMotionQuery && reducedMotionQuery.matches);
+  if (reducedMotionQuery && reducedMotionQuery.addEventListener) {
+    reducedMotionQuery.addEventListener('change', (e) => {
+      prefersReducedMotion = e.matches;
+    });
   }
 
   // Screen elements
@@ -50,6 +60,7 @@ export function createUI() {
   const hudHpPlate = document.getElementById('hud-hp-plate');
   const hudHp = document.getElementById('hud-hp');
   const hudHpFill = document.getElementById('hud-hp-fill');
+  const hudScorePlate = document.getElementById('hud-score-plate');
   const hudScore = document.getElementById('hud-score');
   const hudCombo = document.getElementById('hud-combo');
   const waveBanner = document.getElementById('wave-banner');
@@ -58,7 +69,6 @@ export function createUI() {
   const waveBreakPill = document.getElementById('wave-break-pill');
 
   const reticle = document.getElementById('reticle');
-  const retReloadArc = document.getElementById('ret-reload-arc');
   const hitMarker = document.getElementById('hit-marker');
   const damageFlash = document.getElementById('damage-flash');
   const damageDir = document.getElementById('damage-dir');
@@ -67,8 +77,7 @@ export function createUI() {
   const ammoBlock = document.getElementById('ammo-block');
   const hudAmmo = document.getElementById('hud-ammo');
   const hudMag = document.getElementById('hud-mag');
-  const hudAmmoFill = document.getElementById('hud-ammo-fill');
-  const hudAmmoStatus = document.getElementById('hud-ammo-status');
+  const ammoBullets = document.getElementById('ammo-bullets');
 
   const btnPause = document.getElementById('btn-pause');
   const btnFire = document.getElementById('btn-fire');
@@ -100,43 +109,61 @@ export function createUI() {
   const btnErrorRetry = document.getElementById('btn-error-retry');
   const btnErrorHome = document.getElementById('btn-error-home');
 
-  // Pre-create pooled off-screen threat arrow DOM nodes (8 slots, zero per-frame DOM creation)
+  // Pre-create pooled off-screen threat arrows (8 slots)
   const THREAT_POOL_SIZE = 8;
   const threatSlots = [];
+  const mergedThreats = [];
   const SVG_NS = 'http://www.w3.org/2000/svg';
   for (let i = 0; i < THREAT_POOL_SIZE; i++) {
     const el = document.createElement('div');
     el.className = 'threat-arrow';
     const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    const poly = document.createElementNS(SVG_NS, 'polygon');
-    poly.setAttribute('points', '12,2 21,19 12,14.5 3,19');
-    poly.setAttribute('fill', 'currentColor');
-    poly.setAttribute('stroke', '#090C10');
-    poly.setAttribute('stroke-width', '1.8');
-    svg.appendChild(poly);
-    el.appendChild(svg);
+    svg.setAttribute('viewBox', '0 0 28 36');
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', 'M14 3 L25 33 L14 26 L3 33 Z');
+    svg.appendChild(path);
+    const label = document.createElement('span');
+    el.append(svg, label);
     if (threatRing) threatRing.appendChild(el);
     threatSlots.push({
       el,
+      svg,
+      label,
+      dist: -1,
       active: false,
       urgent: false,
       x: -999,
       y: -999,
       deg: -999,
     });
+    mergedThreats.push({ angle: 0, urgent: false, dist: 0, sinSum: 0, cosSum: 0 });
   }
+
+  // Vien dan trong cot dan, tao theo suc chua bang dan
+  const pips = [];
+  function buildPips(count) {
+    if (!ammoBullets || pips.length === count) return;
+    ammoBullets.textContent = '';
+    pips.length = 0;
+    for (let i = 0; i < count; i++) {
+      const pip = document.createElement('i');
+      ammoBullets.appendChild(pip);
+      pips.push(pip);
+    }
+  }
+  const formatScore = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
   // UI internal state
   let currentScreen = 'menu';
   let muted = false;
   let firePointerId = null;
-  let aimPointerId = null;
 
   let hitTimer = 0;
   let damageTimer = 0;
+  let lastDamageFlashMs = -9999;
   let bannerTimer = 0;
   let emptyShakeTimer = 0;
+  let scorePopTimer = 0;
   let lastUrgentAngle = null;
   let lastUrgentStamp = 0;
   let viewW = window.innerWidth || 360;
@@ -147,8 +174,7 @@ export function createUI() {
     viewH = window.innerHeight || 640;
   });
 
-  // Cached DOM diff values so update() never thrashes the DOM
-  const RELOAD_CIRC = 163.36;
+  // Gia tri da ghi len man hinh, chi ghi lai khi doi
   const cache = {
     hp: -1,
     maxHp: -1,
@@ -159,8 +185,7 @@ export function createUI() {
     lowAmmo: false,
     reloading: false,
     reloadStep: -1,
-    ammoBarStep: -1,
-    ammoStatus: '',
+    hideControls: false,
     wave: -1,
     waveBreakSec: -1,
     score: -1,
@@ -186,7 +211,7 @@ export function createUI() {
       try {
         btn.setPointerCapture(pid);
       } catch (_) {
-        // Synthetic events in tests may not support setPointerCapture
+        // Synthetic pointer events in tests may not support setPointerCapture
       }
       emit(downEvent);
     });
@@ -208,7 +233,22 @@ export function createUI() {
   }
 
   bindHoldButton(btnFire, 'fireDown', 'fireUp', () => firePointerId, (v) => { firePointerId = v; });
-  bindHoldButton(btnAim, 'aimDown', 'aimUp', () => aimPointerId, (v) => { aimPointerId = v; });
+
+  // NGAM va NAP nhan ngay luc cham, vi khi ngon khac dang giu BAN thi dien thoai khong gui su kien click
+  function bindPressButton(btn, action) {
+    if (!btn) return;
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      action();
+    });
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (e.detail === 0 && e.pointerType !== 'touch') action(); // bam bang ban phim
+    });
+  }
+  bindPressButton(btnAim, () => emit(cache.aiming ? 'aimUp' : 'aimDown'));
+  bindPressButton(btnReload, () => emit('reload'));
 
   function releaseHeldInputs() {
     if (firePointerId !== null) {
@@ -216,16 +256,10 @@ export function createUI() {
       if (btnFire) btnFire.classList.remove('is-active');
       emit('fireUp');
     }
-    if (aimPointerId !== null) {
-      aimPointerId = null;
-      if (btnAim) btnAim.classList.remove('is-active');
-      emit('aimUp');
-    }
   }
 
   window.addEventListener('blur', releaseHeldInputs);
 
-  // Stop pointerdown propagation on HUD tap buttons so they never trigger drag-look
   function bindTapButton(btn, eventName, stopPointerDown = true) {
     if (!btn) return;
     if (stopPointerDown) {
@@ -239,11 +273,9 @@ export function createUI() {
     });
   }
 
-  // Note: btnStart stays a direct click handler so iOS DeviceOrientationEvent.requestPermission()
-  // runs synchronously inside the user's Start tap gesture!
+  // Keep btnStart a direct click handler for iOS DeviceOrientationEvent.requestPermission()
   bindTapButton(btnStart, 'start', false);
   bindTapButton(btnPause, 'pause', true);
-  bindTapButton(btnReload, 'reload', true);
   bindTapButton(btnResume, 'resume', false);
   bindTapButton(btnPauseRestart, 'restart', false);
   bindTapButton(btnPauseHome, 'home', false);
@@ -302,6 +334,8 @@ export function createUI() {
       releaseHeldInputs();
     }
     currentScreen = name;
+    // Man bat dau co nen ra-da rieng; luc dang tai thi giu nguyen nen cu
+    if (name !== 'loading') document.body.classList.toggle('mode-menu', name === 'menu' || name === 'error');
 
     for (const key in screens) {
       const el = screens[key];
@@ -315,17 +349,17 @@ export function createUI() {
       const best = data && typeof data.best === 'number' ? data.best : cache.best;
       if (best > 0 && menuBestWrap && menuBestVal) {
         menuBestWrap.hidden = false;
-        menuBestVal.textContent = String(best);
+        menuBestVal.textContent = formatScore(best);
       }
     } else if (name === 'loading') {
       if (loadingTitle) loadingTitle.textContent = (data && data.title) || 'Đang chuẩn bị';
-      if (loadingMsg) loadingMsg.textContent = (data && data.message) || 'Đang khởi động camera và cảm biến...';
+      if (loadingMsg) loadingMsg.textContent = (data && data.message) || 'Đang mở camera và cảm biến xoay...';
     } else if (name === 'paused') {
       if (pauseWave) pauseWave.textContent = String(cache.wave > 0 ? cache.wave : 1);
-      if (pauseScore) pauseScore.textContent = String(cache.score >= 0 ? cache.score : 0);
+      if (pauseScore) pauseScore.textContent = formatScore(cache.score >= 0 ? cache.score : 0);
     } else if (name === 'over' && data) {
-      if (overScore) overScore.textContent = String(Math.round(data.score || 0));
-      if (overBest) overBest.textContent = String(Math.round(data.best || 0));
+      if (overScore) overScore.textContent = formatScore(Math.round(data.score || 0));
+      if (overBest) overBest.textContent = formatScore(Math.round(data.best || 0));
       if (overWave) overWave.textContent = String(data.wave || 1);
       if (overKills) overKills.textContent = String(data.kills || 0);
       if (overAcc) overAcc.textContent = formatAccuracy(data.accuracy);
@@ -356,10 +390,11 @@ export function createUI() {
     }
     waveBanner.classList.toggle('is-boss', Boolean(isBoss));
     waveBanner.hidden = false;
-    // Restart entry animation cleanly
-    waveBanner.style.animation = 'none';
-    void waveBanner.offsetWidth;
-    waveBanner.style.animation = '';
+    if (!prefersReducedMotion) {
+      waveBanner.style.animation = 'none';
+      void waveBanner.offsetWidth;
+      waveBanner.style.animation = '';
+    }
 
     clearTimeout(bannerTimer);
     bannerTimer = setTimeout(() => {
@@ -375,18 +410,23 @@ export function createUI() {
     clearTimeout(hitTimer);
     hitTimer = setTimeout(() => {
       hitMarker.classList.remove('is-hit', 'is-kill');
-    }, isKill ? 210 : 130);
+    }, isKill ? 220 : 140);
   }
 
   function triggerDamageFlash(ev) {
-    if (damageFlash) {
+    const now = performance.now();
+    // Rate-limit full-screen flash so it never flashes more than 3 times per second
+    const canFlashScreen = now - lastDamageFlashMs >= 360;
+    if (damageFlash && canFlashScreen) {
+      lastDamageFlashMs = now;
       damageFlash.classList.add('is-on');
     }
+
     if (damageDir) {
       let angleRad = null;
       if (typeof ev.angle === 'number' && Number.isFinite(ev.angle)) {
         angleRad = ev.angle;
-      } else if (lastUrgentAngle !== null && performance.now() - lastUrgentStamp < 1200) {
+      } else if (lastUrgentAngle !== null && now - lastUrgentStamp < 1200) {
         angleRad = lastUrgentAngle;
       } else if (typeof ev.x === 'number' && typeof ev.z === 'number') {
         angleRad = Math.atan2(ev.x, -ev.z);
@@ -403,19 +443,26 @@ export function createUI() {
     damageTimer = setTimeout(() => {
       if (damageFlash) damageFlash.classList.remove('is-on');
       if (damageDir) damageDir.classList.remove('is-on');
-    }, 280);
+    }, prefersReducedMotion ? 160 : 280);
   }
 
-  function updateThreats(threats) {
-    const count = threats ? Math.min(threats.length, THREAT_POOL_SIZE) : 0;
-    const cx = viewW * 0.5;
-    const cy = viewH * 0.5;
-    const rx = Math.max(90, viewW * 0.41);
-    const ry = Math.max(90, viewH * 0.36);
+  function angleDiff(a, b) {
+    let d = a - b;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
 
-    for (let i = 0; i < THREAT_POOL_SIZE; i++) {
-      const slot = threatSlots[i];
-      if (i < count) {
+  /**
+   * Cluster overlapping threats in the same direction and gently fan close arrows apart,
+   * then place them cleanly along the screen perimeter (zero heap allocations).
+   */
+  function updateThreats(threats) {
+    let mCount = 0;
+    const MERGE_RAD = 0.24;
+
+    if (threats && threats.length > 0) {
+      for (let i = 0; i < threats.length; i++) {
         const t = threats[i];
         const angle = typeof t.angle === 'number' ? t.angle : 0;
         const urgent = Boolean(t.urgent);
@@ -425,26 +472,99 @@ export function createUI() {
           lastUrgentStamp = performance.now();
         }
 
-        // angle = 0 is UP, clockwise in screen space
-        const dx = Math.sin(angle);
-        const dy = -Math.cos(angle);
-        const px = Math.round(cx + dx * rx);
-        const py = Math.round(cy + dy * ry);
-        const deg = Math.round((angle * 180) / Math.PI);
+        // Merge with an existing arrow if almost the same direction
+        let merged = false;
+        for (let j = 0; j < mCount; j++) {
+          const m = mergedThreats[j];
+          if (Math.abs(angleDiff(angle, m.angle)) < MERGE_RAD) {
+            m.sinSum += Math.sin(angle);
+            m.cosSum += Math.cos(angle);
+            m.angle = Math.atan2(m.sinSum, m.cosSum);
+            m.urgent = m.urgent || urgent;
+            m.dist = Math.min(m.dist, t.dist || 0);
+            merged = true;
+            break;
+          }
+        }
+
+        if (!merged && mCount < THREAT_POOL_SIZE) {
+          const m = mergedThreats[mCount++];
+          m.angle = angle;
+          m.urgent = urgent;
+          m.dist = t.dist || 0;
+          m.sinSum = Math.sin(angle);
+          m.cosSum = Math.cos(angle);
+        }
+      }
+    }
+
+    // Separate nearby arrows so they never overlap visually
+    const MIN_GAP = 0.34;
+    for (let pass = 0; pass < 2 && mCount > 1; pass++) {
+      for (let i = 0; i < mCount; i++) {
+        for (let j = i + 1; j < mCount; j++) {
+          const diff = angleDiff(mergedThreats[j].angle, mergedThreats[i].angle);
+          const absD = Math.abs(diff);
+          if (absD < MIN_GAP) {
+            const push = (MIN_GAP - absD) * 0.52;
+            const sign = diff >= 0 ? 1 : -1;
+            mergedThreats[i].angle -= sign * push;
+            mergedThreats[j].angle += sign * push;
+          }
+        }
+      }
+    }
+
+    // Project arrows close to screen edges while keeping clear of top & bottom HUD bars
+    const cx = viewW * 0.5;
+    const cy = viewH * 0.5;
+    const tall = viewW < viewH;
+    const padX = 30;
+    const padTop = tall ? 96 : 60;
+    const padBot = 44;
+    const maxRight = Math.max(40, cx - padX);
+    const maxLeft = Math.max(40, cx - padX);
+    const maxUp = Math.max(40, cy - padTop);
+    const maxDown = Math.max(40, viewH - cy - padBot);
+
+    for (let i = 0; i < THREAT_POOL_SIZE; i++) {
+      const slot = threatSlots[i];
+      if (i < mCount) {
+        const m = mergedThreats[i];
+        const dx = Math.sin(m.angle);
+        const dy = -Math.cos(m.angle);
+
+        // Intersect ray from screen center with the padded edge box
+        const tx = dx > 0.001 ? maxRight / dx : dx < -0.001 ? maxLeft / -dx : 1e6;
+        const ty = dy > 0.001 ? maxDown / dy : dy < -0.001 ? maxUp / -dy : 1e6;
+        const dist = Math.min(tx, ty);
+
+        const px = Math.round(cx + dx * dist);
+        let py = Math.round(cy + dy * dist);
+        // Tranh cum nut goc duoi phai va bang so goc tren trai
+        if (px > viewW - (tall ? 262 : 250)) py = Math.min(py, viewH - (tall ? 282 : 236));
+        if (px < 200) py = Math.max(py, tall ? 168 : 136);
+        const deg = Math.round((m.angle * 180) / Math.PI);
 
         if (!slot.active) {
           slot.active = true;
           slot.el.classList.add('is-active');
         }
-        if (slot.urgent !== urgent) {
-          slot.urgent = urgent;
-          slot.el.classList.toggle('is-urgent', urgent);
+        if (slot.urgent !== m.urgent) {
+          slot.urgent = m.urgent;
+          slot.el.classList.toggle('is-urgent', m.urgent);
         }
         if (slot.x !== px || slot.y !== py || slot.deg !== deg) {
           slot.x = px;
           slot.y = py;
           slot.deg = deg;
-          slot.el.style.transform = `translate3d(${px}px, ${py}px, 0) rotate(${deg}deg)`;
+          slot.el.style.transform = `translate3d(${px}px, ${py}px, 0)`;
+          slot.svg.style.transform = `rotate(${deg}deg)`;
+        }
+        const meters = Math.round(m.dist);
+        if (slot.dist !== meters) {
+          slot.dist = meters;
+          slot.label.textContent = meters > 0 ? `${meters}m` : '';
         }
       } else if (slot.active) {
         slot.active = false;
@@ -466,7 +586,7 @@ export function createUI() {
       cache.best = best;
       if (menuBestWrap && menuBestVal) {
         menuBestWrap.hidden = best <= 0;
-        menuBestVal.textContent = String(best);
+        menuBestVal.textContent = formatScore(best);
       }
     }
 
@@ -488,7 +608,7 @@ export function createUI() {
       if (waveBreakPill) {
         waveBreakPill.hidden = breakSec <= 0;
         if (breakSec > 0) {
-          waveBreakPill.textContent = `Đợt tiếp theo sau ${breakSec}s`;
+          waveBreakPill.textContent = `Đợt mới sau ${breakSec}s`;
         }
       }
     }
@@ -511,11 +631,19 @@ export function createUI() {
       if (hudHpPlate) hudHpPlate.classList.toggle('is-low', lowHp);
     }
 
-    // Score & Combo
+    // Score (bounces when increasing) & Combo
     const score = Math.round(state.score || 0);
     if (score !== cache.score) {
+      const increased = cache.score >= 0 && score > cache.score;
       cache.score = score;
-      if (hudScore) hudScore.textContent = String(score);
+      if (hudScore) hudScore.textContent = formatScore(score);
+      if (increased && hudScorePlate && !prefersReducedMotion) {
+        hudScorePlate.classList.remove('is-pop');
+        void hudScorePlate.offsetWidth;
+        hudScorePlate.classList.add('is-pop');
+        clearTimeout(scorePopTimer);
+        scorePopTimer = setTimeout(() => hudScorePlate.classList.remove('is-pop'), 240);
+      }
     }
 
     const combo = state.combo || 0;
@@ -533,15 +661,22 @@ export function createUI() {
     const magSize = state.magSize || 20;
     const ammo = Math.max(0, state.ammo || 0);
     const reloading = Boolean(state.reloading);
-    const lowAmmo = !reloading && ammo <= Math.max(4, Math.floor(magSize * 0.25));
 
-    if (ammo !== cache.ammo) {
-      cache.ammo = ammo;
-      if (hudAmmo) hudAmmo.textContent = String(ammo);
-    }
+    // Luc thay pin: so dan ve 0 khi pin cu roi ra, roi day len tung vien khi khoang loi sang lai (khop voi gun-model.js)
+    const reloadT = Math.max(0, Math.min(1, state.reloadT || 0));
+    const shown = !reloading || reloadT < 0.18 ? ammo : Math.round(magSize * Math.max(0, Math.min(1, (reloadT - 0.67) / 0.19)));
+
+    const lowAmmo = shown <= Math.max(4, Math.floor(magSize * 0.25));
     if (magSize !== cache.magSize) {
       cache.magSize = magSize;
       if (hudMag) hudMag.textContent = String(magSize);
+      buildPips(magSize);
+      cache.ammo = -1;
+    }
+    if (shown !== cache.ammo) {
+      cache.ammo = shown;
+      if (hudAmmo) hudAmmo.textContent = String(shown);
+      for (let i = 0; i < pips.length; i++) pips[i].classList.toggle('spent', i < magSize - shown);
     }
     if (lowAmmo !== cache.lowAmmo) {
       cache.lowAmmo = lowAmmo;
@@ -549,35 +684,20 @@ export function createUI() {
       if (btnReload) btnReload.classList.toggle('is-needed', lowAmmo);
     }
 
-    const reloadT = Math.max(0, Math.min(1, state.reloadT || 0));
     const reloadStep = reloading ? Math.round(reloadT * 100) : 0;
-    const ammoBarStep = reloading ? reloadStep : Math.round((ammo / magSize) * 100);
-
     if (reloading !== cache.reloading) {
       cache.reloading = reloading;
-      if (reticle) reticle.classList.toggle('is-reloading', reloading);
-      if (ammoBlock) ammoBlock.classList.toggle('is-reloading', reloading);
+      if (btnReload) btnReload.classList.toggle('is-reloading', reloading);
     }
-
-    const wantStatus = reloading ? 'Đang nạp đạn...' : ammo === 0 ? 'Hết đạn' : 'Sẵn sàng';
-    if (wantStatus !== cache.ammoStatus) {
-      cache.ammoStatus = wantStatus;
-      if (hudAmmoStatus) hudAmmoStatus.textContent = wantStatus;
-    }
-
     if (reloadStep !== cache.reloadStep) {
       cache.reloadStep = reloadStep;
-      if (retReloadArc) {
-        const offset = RELOAD_CIRC * (1 - reloadStep / 100);
-        retReloadArc.style.strokeDashoffset = offset.toFixed(1);
-      }
+      if (btnReload) btnReload.style.setProperty('--p', String(reloadStep / 100));
     }
-
-    if (ammoBarStep !== cache.ammoBarStep) {
-      cache.ammoBarStep = ammoBarStep;
-      if (hudAmmoFill) {
-        hudAmmoFill.style.transform = `scaleX(${ammoBarStep / 100})`;
-      }
+    // Nut va tam ngam mo di de thay tron khau sung
+    const hideControls = reloading && reloadT < 0.86;
+    if (hideControls !== cache.hideControls) {
+      cache.hideControls = hideControls;
+      if (screens.hud) screens.hud.classList.toggle('is-swapping', hideControls);
     }
 
     // Reticle aiming & target lock
@@ -585,6 +705,10 @@ export function createUI() {
     if (aiming !== cache.aiming) {
       cache.aiming = aiming;
       if (reticle) reticle.classList.toggle('is-aiming', aiming);
+      if (btnAim) {
+        btnAim.classList.toggle('is-on', aiming);
+        btnAim.setAttribute('aria-pressed', String(aiming));
+      }
     }
 
     const onTarget = Boolean(aimInfo && aimInfo.onTarget);
@@ -593,7 +717,7 @@ export function createUI() {
       if (reticle) reticle.classList.toggle('is-target', onTarget);
     }
 
-    // Off-screen threat arrows
+    // Off-screen edge threat arrows
     updateThreats(aimInfo ? aimInfo.threats : null);
   }
 
@@ -601,6 +725,16 @@ export function createUI() {
     if (!ev || !ev.type) return;
 
     switch (ev.type) {
+      case 'gunCue': {
+        // Luc pin moi dap vao sung: man hinh nay nhe mot cai
+        if (ev.cue === 'cam' && !prefersReducedMotion) {
+          document.body.classList.remove('is-slam');
+          void document.body.offsetWidth;
+          document.body.classList.add('is-slam');
+        }
+        break;
+      }
+
       case 'droneHit':
       case 'boltDown': {
         triggerHitMarker(false);
@@ -609,7 +743,7 @@ export function createUI() {
 
       case 'droneDown': {
         triggerHitMarker(true);
-        if (hudCombo && ev.combo && ev.combo >= 2) {
+        if (hudCombo && ev.combo && ev.combo >= 2 && !prefersReducedMotion) {
           hudCombo.classList.remove('is-pop');
           void hudCombo.offsetWidth;
           hudCombo.classList.add('is-pop');
@@ -625,21 +759,21 @@ export function createUI() {
       case 'waveStart': {
         const w = ev.wave || 1;
         if (ev.boss) {
-          showWaveBanner(`ĐỢT ${w}: TRÙM`, 'Drone chỉ huy đang tiến vào khu vực', true, 2600);
+          showWaveBanner(`ĐỢT ${w}: TRÙM XUẤT HIỆN`, 'Bắn vào lõi đỏ', true, 2400);
         } else {
-          showWaveBanner(`ĐỢT ${w}`, '', false, 1800);
+          showWaveBanner(`ĐỢT ${w}`, '', false, 1600);
         }
         break;
       }
 
       case 'waveClear': {
         const w = ev.wave || 1;
-        showWaveBanner(`HOÀN THÀNH ĐỢT ${w}`, 'Đã hồi phục một phần giáp', false, 1800);
+        showWaveBanner(`XONG ĐỢT ${w}`, 'Đã hồi thêm giáp', false, 1600);
         break;
       }
 
       case 'empty': {
-        if (ammoBlock) {
+        if (ammoBlock && !prefersReducedMotion) {
           ammoBlock.classList.remove('is-empty');
           void ammoBlock.offsetWidth;
           ammoBlock.classList.add('is-empty');

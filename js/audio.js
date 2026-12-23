@@ -1,6 +1,6 @@
 /**
- * Pure WebAudio procedural tactical synthesizer (zero external files).
- * Contract: createAudio() -> { unlock(), handleEvent(ev, pan), setMuted(bool), muted }
+ * Am thanh tong hop bang WebAudio, khong co file nao.
+ * createAudio() -> { unlock(), handleEvent(ev, pan), setMuted(bool), muted }
  */
 export function createAudio() {
   let ctx = null;
@@ -9,6 +9,9 @@ export function createAudio() {
   let noiseBuffer = null;
   let isMuted = false;
 
+  // Not thuong khi ha lien tiep, cao dan theo chuoi
+  const COMBO_NOTES = [440, 493.88, 587.33, 659.25, 739.99, 880, 987.77, 1174.66, 1318.51];
+
   function ensureContext() {
     if (ctx) return ctx;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -16,31 +19,24 @@ export function createAudio() {
 
     ctx = new AudioCtx();
     masterGain = ctx.createGain();
-    masterGain.gain.value = isMuted ? 0 : 0.72;
+    masterGain.gain.value = isMuted ? 0 : 1.05;
 
-    // Gentle master limiter so overlapping bursts never clip or sound harsh
+    // Chan dinh de ban lien tuc khong be tieng
     compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.value = -14;
-    compressor.knee.value = 18;
-    compressor.ratio.value = 6;
-    compressor.attack.value = 0.004;
+    compressor.threshold.value = -16;
+    compressor.knee.value = 20;
+    compressor.ratio.value = 5;
+    compressor.attack.value = 0.006;
     compressor.release.value = 0.14;
 
     masterGain.connect(compressor);
     compressor.connect(ctx.destination);
 
-    // Pre-generate 1.5s reusable white/pink-tinted noise buffer once
-    const len = Math.floor(ctx.sampleRate * 1.5);
+    // Tieng xi trang 1 giay, tao mot lan roi dung lai
+    const len = Math.floor(ctx.sampleRate);
     noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = noiseBuffer.getChannelData(0);
-    let b0 = 0;
-    let b1 = 0;
-    for (let i = 0; i < len; i++) {
-      const white = Math.random() * 2 - 1;
-      b0 = 0.92 * b0 + white * 0.28;
-      b1 = 0.65 * b1 + white * 0.55;
-      data[i] = Math.max(-1, Math.min(1, (white * 0.45 + b0 * 0.35 + b1 * 0.2)));
-    }
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
 
     return ctx;
   }
@@ -51,7 +47,6 @@ export function createAudio() {
     if (c.state === 'suspended') {
       c.resume().catch(() => {});
     }
-    // iOS Safari silent tick inside user gesture to guarantee unlock
     try {
       const src = c.createBufferSource();
       src.buffer = c.createBuffer(1, 1, c.sampleRate);
@@ -67,7 +62,7 @@ export function createAudio() {
     if (ctx && masterGain) {
       const now = ctx.currentTime;
       masterGain.gain.cancelScheduledValues(now);
-      masterGain.gain.setTargetAtTime(isMuted ? 0 : 0.72, now, 0.015);
+      masterGain.gain.setTargetAtTime(isMuted ? 0 : 1.05, now, 0.015);
     }
   }
 
@@ -82,25 +77,25 @@ export function createAudio() {
     return masterGain;
   }
 
-  function playTone(out, type, f0, f1, dur, gainPeak, delay = 0, filterFreq = 0) {
+  function playTone(out, type, f0, f1, dur, gainPeak, delay = 0, lowpassHz = 2600) {
     const t0 = ctx.currentTime + delay;
     const t1 = t0 + dur;
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(Math.max(20, f0), t0);
+    osc.frequency.setValueAtTime(Math.max(40, f0), t0);
     if (f1 !== f0) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t1);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t1);
     }
 
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(gainPeak, t0 + Math.min(0.012, dur * 0.18));
+    g.gain.linearRampToValueAtTime(gainPeak, t0 + Math.min(0.006, dur * 0.2));
     g.gain.exponentialRampToValueAtTime(0.0001, t1);
 
-    if (filterFreq > 0) {
+    if (lowpassHz > 0) {
       const flt = ctx.createBiquadFilter();
       flt.type = 'lowpass';
-      flt.frequency.setValueAtTime(filterFreq, t0);
+      flt.frequency.setValueAtTime(lowpassHz, t0);
       osc.connect(flt);
       flt.connect(g);
     } else {
@@ -109,35 +104,38 @@ export function createAudio() {
 
     g.connect(out);
     osc.start(t0);
-    osc.stop(t1 + 0.015);
+    osc.stop(t1 + 0.02);
   }
 
-  function playNoise(out, dur, gainPeak, filterType, freq0, freq1, q = 1, delay = 0) {
-    if (!noiseBuffer) return;
+  // Tieng xi loc dai: f0 -> f1, q cang cao cang ra tieng kim loai
+  function playNoise(out, f0, f1, q, dur, gainPeak, delay = 0) {
     const t0 = ctx.currentTime + delay;
     const t1 = t0 + dur;
     const src = ctx.createBufferSource();
     src.buffer = noiseBuffer;
-    const offset = Math.random() * Math.max(0.05, noiseBuffer.duration - dur - 0.05);
-
     const flt = ctx.createBiquadFilter();
-    flt.type = filterType;
+    flt.type = 'bandpass';
     flt.Q.value = q;
-    flt.frequency.setValueAtTime(Math.max(40, freq0), t0);
-    if (freq1 !== freq0) {
-      flt.frequency.exponentialRampToValueAtTime(Math.max(40, freq1), t1);
-    }
-
+    flt.frequency.setValueAtTime(f0, t0);
+    if (f1 !== f0) flt.frequency.exponentialRampToValueAtTime(f1, t1);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(gainPeak, t0 + Math.min(0.008, dur * 0.15));
+    g.gain.exponentialRampToValueAtTime(gainPeak, t0 + 0.004);
     g.gain.exponentialRampToValueAtTime(0.0001, t1);
-
     src.connect(flt);
     flt.connect(g);
     g.connect(out);
-    src.start(t0, offset, dur + 0.02);
+    src.start(t0, Math.random() * Math.max(0, 0.95 - dur), dur + 0.02);
   }
+
+  // Tung nhip thay pin, khop voi canh dong trong view/gun-model.js
+  const CUES = {
+    thao(o) { playNoise(o, 3200, 2600, 2, 0.05, 0.9); playTone(o, 'sine', 420, 120, 0.22, 0.16); },
+    rutra(o) { playNoise(o, 1500, 1200, 1.5, 0.09, 0.8); playTone(o, 'square', 210, 95, 0.07, 0.26, 0, 1800); playNoise(o, 700, 380, 0.7, 0.28, 0.45, 0.04); },
+    cam(o) { playTone(o, 'sine', 170, 42, 0.24, 0.95); playNoise(o, 1100, 700, 0.9, 0.10, 1.0); playTone(o, 'square', 520, 260, 0.05, 0.30, 0, 2400); },
+    sac(o) { playTone(o, 'sawtooth', 180, 1250, 0.22, 0.24, 0, 3200); playTone(o, 'sine', 360, 2400, 0.22, 0.26, 0, 0); },
+    len(o) { playNoise(o, 2700, 2500, 3, 0.05, 0.9); playNoise(o, 1700, 1500, 3, 0.05, 0.9, 0.035); playTone(o, 'sine', 1318, 1310, 0.24, 0.2, 0.06, 0); },
+  };
 
   function handleEvent(ev, pan = 0) {
     if (isMuted || !ev || !ev.type) return;
@@ -151,125 +149,105 @@ export function createAudio() {
 
     switch (ev.type) {
       case 'shot': {
-        // Punchy warm tactical pulse carbine: tight sub thump + crisp crack + subtle chirp
-        playTone(out, 'triangle', 195, 54, 0.085, 0.42);
-        playNoise(out, 0.075, 0.34, 'bandpass', 1550, 520, 1.1);
-        playTone(out, 'sine', 880, 310, 0.045, 0.1, 0, 2200);
+        // Phat plasma: danh gon, co than tram
+        playTone(out, 'sawtooth', 1500, 190, 0.13, 0.28, 0, 5200);
+        playTone(out, 'sine', 260, 58, 0.12, 0.55, 0, 0);
+        playNoise(out, 2600, 1100, 0.8, 0.07, 0.50);
         break;
       }
 
       case 'empty': {
-        // Dry mechanical trigger click
-        playNoise(out, 0.028, 0.22, 'highpass', 2100, 1800, 1.4);
-        playTone(out, 'triangle', 390, 210, 0.032, 0.14);
+        playNoise(out, 2400, 2100, 4, 0.035, 0.5);
+        playTone(out, 'square', 170, 120, 0.05, 0.10, 0.02, 900);
         break;
       }
 
-      case 'reloadStart': {
-        // Mag latch click + downward slide whirr
-        playNoise(out, 0.035, 0.22, 'bandpass', 1900, 1100, 2.2, 0);
-        playTone(out, 'triangle', 480, 220, 0.07, 0.12, 0.03);
-        playNoise(out, 0.14, 0.14, 'bandpass', 950, 420, 1.8, 0.05);
-        break;
-      }
-
-      case 'reloadEnd': {
-        // Solid mag seat + crisp bolt clack + soft ready chirp
-        playTone(out, 'triangle', 170, 95, 0.065, 0.26, 0);
-        playNoise(out, 0.045, 0.24, 'bandpass', 1400, 2200, 2.0, 0.07);
-        playTone(out, 'sine', 540, 810, 0.09, 0.12, 0.11);
+      case 'gunCue': {
+        CUES[ev.cue]?.(out);
         break;
       }
 
       case 'droneHit': {
-        // Crisp metallic impact + subtle tactile hit-confirm tick
-        playTone(out, 'triangle', 1120, 620, 0.05, 0.2, 0, 2600);
-        playNoise(out, 0.042, 0.18, 'bandpass', 2400, 1200, 2.2);
+        // Dan cham vo thep
+        playNoise(out, 3400, 2200, 5, 0.07, 0.55);
+        playTone(out, 'triangle', 1180, 640, 0.09, 0.16, 0, 4200);
         break;
       }
 
       case 'droneDown': {
-        const isBoss = ev.droneType === 'boss';
-        const isTank = ev.droneType === 'tank';
-        const dur = isBoss ? 0.85 : isTank ? 0.56 : 0.4;
-        const boomGain = isBoss ? 0.62 : isTank ? 0.5 : 0.42;
-
-        // Low sub impact + warm filtered noise explosion
-        playTone(out, 'sine', isBoss ? 120 : 145, 28, dur, boomGain);
-        playNoise(out, dur * 0.9, boomGain * 0.85, 'lowpass', 1350, 140, 0.8);
-        // Metallic debris shimmer
-        playNoise(out, dur * 0.55, 0.18, 'bandpass', 2600, 900, 1.6, 0.04);
-
-        // Rewarding harmonic confirm scaled mildly by combo
-        const comboStep = Math.min(8, Math.max(0, (ev.combo || 1) - 1));
-        const baseFreq = 460 * Math.pow(1.06, comboStep);
-        playTone(out, 'triangle', baseFreq, baseFreq * 1.25, 0.11, 0.13, 0.02, 2400);
-
-        if (isBoss) {
-          // Secondary shockwave rumble
-          playTone(out, 'sine', 92, 24, 0.72, 0.5, 0.22);
-          playNoise(out, 0.62, 0.38, 'lowpass', 820, 110, 0.9, 0.2);
+        const boss = ev.droneType === 'boss';
+        const k = boss ? 1.7 : ev.droneType === 'tank' ? 1.3 : 1;
+        playTone(out, 'sine', 150, 34, 0.36 * k, 0.75, 0, 0);
+        playNoise(out, 900, 160, 0.6, 0.34 * k, 0.8);
+        playNoise(out, 3800, 1500, 3, 0.20, 0.22, 0.05); // manh giap vang
+        const note = COMBO_NOTES[Math.min(COMBO_NOTES.length, Math.max(1, ev.combo || 1)) - 1];
+        playTone(out, 'triangle', note, note, 0.16, 0.13, 0.05, 3600);
+        playTone(out, 'sine', note * 2, note * 2, 0.20, 0.09, 0.10, 0);
+        if (boss) {
+          for (const d of [0.16, 0.33, 0.50]) {
+            playTone(out, 'sine', 120, 30, 0.5, 0.6, d, 0);
+            playNoise(out, 700, 120, 0.5, 0.45, 0.6, d);
+          }
+          playTone(masterGain, 'sawtooth', 110, 440, 0.7, 0.12, 0.6, 1800);
+          playTone(masterGain, 'triangle', 880, 880, 0.6, 0.14, 1.1, 3200);
         }
         break;
       }
 
       case 'droneCharge': {
-        // Rising stereo-panned threat whine
-        playTone(out, 'sawtooth', 310, 760, 0.28, 0.14, 0, 1500);
-        playTone(out, 'sine', 620, 1140, 0.24, 0.08, 0.03);
+        // Canh bao sap ban: rit len dan
+        playTone(out, 'sawtooth', 190, 760, 0.42, 0.10, 0, 1700);
+        playTone(out, 'sine', 380, 1520, 0.42, 0.10, 0, 0);
         break;
       }
 
       case 'droneFire': {
-        // Distinct alien plasma release
-        playTone(out, 'sawtooth', 760, 185, 0.15, 0.22, 0, 1800);
-        playNoise(out, 0.08, 0.14, 'bandpass', 1800, 650, 1.5);
+        playTone(out, 'sawtooth', 780, 140, 0.20, 0.17, 0, 2600);
+        playNoise(out, 1300, 500, 1, 0.12, 0.35);
         break;
       }
 
       case 'boltDown': {
-        // Crisp plasma intercept shatter
-        playTone(out, 'sine', 1180, 1920, 0.085, 0.18);
-        playNoise(out, 0.09, 0.2, 'highpass', 1700, 3200, 1.2);
+        playNoise(out, 4200, 1800, 2, 0.12, 0.45);
+        playTone(out, 'sine', 1760, 520, 0.12, 0.16, 0, 0);
         break;
       }
 
       case 'playerHit': {
-        // Low visceral shield impact thump (centered, non-harsh)
-        playTone(masterGain, 'sine', 148, 36, 0.24, 0.55);
-        playNoise(masterGain, 0.18, 0.28, 'lowpass', 720, 160, 1.0);
-        playTone(masterGain, 'triangle', 220, 90, 0.16, 0.18, 0.02, 900);
+        // Trung giap: tieng nen tram va hai nhip bao dong ngan
+        playTone(masterGain, 'sine', 130, 38, 0.32, 0.85, 0, 0);
+        playNoise(masterGain, 500, 180, 0.7, 0.2, 0.7);
+        playTone(masterGain, 'square', 620, 620, 0.07, 0.07, 0.10, 1600);
+        playTone(masterGain, 'square', 620, 620, 0.07, 0.07, 0.22, 1600);
         break;
       }
 
       case 'waveStart': {
         if (ev.boss) {
-          // Ominous low tactical boss horn
-          playTone(masterGain, 'sawtooth', 146.8, 142, 0.52, 0.22, 0, 520);
-          playTone(masterGain, 'sawtooth', 220, 214, 0.52, 0.16, 0.04, 640);
-          playTone(masterGain, 'sine', 73.4, 65.4, 0.65, 0.32, 0.12);
+          for (const d of [0, 0.42, 0.84]) {
+            playTone(masterGain, 'sawtooth', 98, 92, 0.36, 0.26, d, 700);
+            playTone(masterGain, 'square', 392, 330, 0.24, 0.07, d, 1400);
+          }
         } else {
-          // Clean two-tone tactical start pulse
-          playTone(masterGain, 'triangle', 392, 392, 0.13, 0.16, 0, 1600);
-          playTone(masterGain, 'triangle', 523.25, 523.25, 0.22, 0.18, 0.14, 1800);
+          playTone(masterGain, 'sawtooth', 110, 330, 0.34, 0.11, 0, 1500);
+          playTone(masterGain, 'triangle', 660, 660, 0.12, 0.16, 0.22, 3200);
+          playTone(masterGain, 'triangle', 880, 880, 0.20, 0.16, 0.34, 3200);
         }
         break;
       }
 
       case 'waveClear': {
-        // Uplifting 3-note major tactical cadence
-        playTone(masterGain, 'triangle', 523.25, 523.25, 0.16, 0.16, 0, 2200);
-        playTone(masterGain, 'triangle', 659.25, 659.25, 0.16, 0.16, 0.11, 2400);
-        playTone(masterGain, 'triangle', 783.99, 783.99, 0.3, 0.19, 0.22, 2600);
+        [440, 587.33, 880].forEach((f, i) => {
+          playTone(masterGain, 'triangle', f, f, 0.26, 0.16, i * 0.09, 3200);
+          playTone(masterGain, 'sine', f * 2, f * 2, 0.22, 0.05, i * 0.09, 0);
+        });
         break;
       }
 
       case 'gameOver': {
-        // Solemn descending tactical triad
-        playTone(masterGain, 'triangle', 392, 370, 0.24, 0.2, 0, 1200);
-        playTone(masterGain, 'triangle', 311.13, 293.66, 0.26, 0.2, 0.2, 1000);
-        playTone(masterGain, 'triangle', 261.63, 196, 0.55, 0.24, 0.42, 850);
-        playTone(masterGain, 'sine', 98, 65.4, 0.6, 0.26, 0.42);
+        playTone(masterGain, 'sawtooth', 330, 55, 1.1, 0.2, 0, 1100);
+        playTone(masterGain, 'sine', 165, 36, 1.2, 0.5, 0.05, 0);
+        playNoise(masterGain, 600, 120, 0.6, 0.9, 0.35, 0.05);
         break;
       }
 

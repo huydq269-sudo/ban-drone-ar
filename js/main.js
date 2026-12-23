@@ -36,6 +36,7 @@ function boot() {
   const relative = new Vector3();
   const inverse = new Quaternion();
   const aimInfo = { onTarget: false, threats: [] };
+  const CUE_VIBRATION = { rutra: 12, cam: 45, len: 18 };
   const threatPool = [];
   let firing = false;
   let fireCooldown = 0;
@@ -51,7 +52,8 @@ function boot() {
 
   const toast = document.createElement('div');
   toast.setAttribute('role', 'status');
-  toast.style.cssText = 'position:fixed;top:24%;left:50%;transform:translateX(-50%);max-width:85vw;padding:9px 14px;border-radius:8px;background:rgba(0,0,0,.85);color:white;font:600 14px system-ui;text-align:center;z-index:1000;pointer-events:none;display:none';
+  toast.className = 'toast';
+  toast.style.display = 'none';
   document.body.append(toast);
 
   function notice(message, duration = 4200) {
@@ -108,6 +110,15 @@ function boot() {
   function vibrate(ms) {
     try { navigator.vibrate?.(ms); } catch { /* Optional hardware. */ }
   }
+
+  // Tung nhip thay pin cua khau sung: keu, rung va nay man hinh dung luc
+  view.onCue(cue => {
+    if (state.phase !== 'playing') return;
+    const ev = { type: 'gunCue', cue };
+    audio.handleEvent(ev, 0);
+    ui.handleEvent(ev);
+    if (CUE_VIBRATION[cue]) vibrate(CUE_VIBRATION[cue]);
+  });
 
   function deliverEvents() {
     for (const ev of game.drainEvents()) {
@@ -294,9 +305,10 @@ function boot() {
       relative.set(drone.x, drone.y, drone.z).applyQuaternion(inverse);
       const depth = -relative.z;
       if (depth > 0 && Math.abs(relative.x) <= depth * horizontal && Math.abs(relative.y) <= depth * vertical) continue;
-      const threat = threatPool[count] ?? (threatPool[count] = { angle: 0, urgent: false });
+      const threat = threatPool[count] ?? (threatPool[count] = { angle: 0, urgent: false, dist: 0 });
       threat.angle = Math.atan2(relative.x / horizontal, relative.y / vertical);
       threat.urgent = drone.charging > 0;
+      threat.dist = relative.length();
       aimInfo.threats[count++] = threat;
     }
     aimInfo.threats.length = count;
