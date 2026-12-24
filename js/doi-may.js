@@ -13,8 +13,8 @@ const LOI = {
   day: ['Phòng đã đủ người', 'Phòng này đang có hai người chơi rồi.'],
   khongNoiDuoc: ['Hai máy chưa nối được', 'Cho cả hai máy vào chung một wifi rồi thử lại. Dùng 4G thường hay bị chặn.'],
   mangLoi: ['Không có mạng', 'Kiểm tra wifi hoặc 4G rồi thử lại.'],
-  khongCamera: ['Chưa mở được camera', 'Chế độ bắn nhau cần camera để nhận ra bạn kia. Cho phép dùng camera rồi thử lại.'],
-  khongNhan: ['Chưa tải được bộ nhận người', 'Kiểm tra mạng rồi thử lại. Nếu vẫn vậy thì điện thoại này chưa chạy được chế độ bắn nhau.'],
+  khongCamera: ['Chưa mở được camera', 'Chế độ So tài cần camera để nhận ra bạn kia. Cho phép dùng camera rồi thử lại.'],
+  khongNhan: ['Chưa tải được bộ nhận người', 'Kiểm tra mạng rồi thử lại. Nếu vẫn vậy thì điện thoại này chưa chạy được chế độ So tài.'],
   banCu: ['Máy kia đang giữ bản cũ', 'Tải lại trang trên máy bạn kia rồi vào phòng lại.'],
 };
 
@@ -30,7 +30,7 @@ export function createDoiMay({ docKyLuc, dau, coCamera, moThietBi, vaoTran, doiG
   /** Chu phong noi truoc kieu choi, may vao phong lam theo */
   function taoTran(k) {
     clearTimeout(henKieu); kieu = k; const g = k === 'dau' ? createDau({ gui, chu, nham: dau.nham }) : chu ? createHostGame(createGame(), gui) : createGuestGame(gui);
-    if (k === 'chung') g.state.best = docKyLuc(); else dau.mat.tai().catch(() => {}); // tai san trong luc hai ban con dang dung vao cho
+    if (k === 'chung') g.state.best = docKyLuc(); else dau.chuanBi(); // tai san trong luc hai ban con dang dung vao cho
     tran = g; toiSan = false; ui.hien('sanSang', { chu, dau: k === 'dau' });
   }
 

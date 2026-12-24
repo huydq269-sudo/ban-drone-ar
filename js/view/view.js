@@ -6,6 +6,7 @@ import { createDragon } from './dragon.js';
 import { createFXManager } from './fx.js';
 import { createDongDoi } from './dong-doi.js';
 import { createQuai } from './quai.js';
+import { createDoiThu } from './doi-thu.js';
 import { laQuai } from '../core/game.js';
 
 const _nong = new THREE.Vector3();
@@ -96,8 +97,28 @@ export function createView(canvas) {
     dan.commit(); quai.update(dsQuai, camera, dt, elapsed);
     if (rong3) longThan.update(rong3, camera, dt, elapsed); else if (rongChet > 0 && !menu) { rongChet -= dt; longThan.update(null, camera, dt, elapsed); } else if (longThan.root.visible) longThan.hide();
     fx.nhanRong(rong3, dt);
-    fx.syncBolts(menu ? null : state.bolts, dt, camera); if (state) gun.update(state, dt, camera); fx.update(dt); dongDoi.update(dt, menu ? null : state?.ban ?? null, camera);
+    fx.syncBolts(menu ? null : state.bolts, dt, camera); if (state) gun.update(state, dt, camera); fx.update(dt); dongDoi.update(dt, menu ? null : state?.ban ?? null, camera); veKhien(dt, menu);
     renderer.render(scene, camera);
+  }
+
+  // Khien cua doi thu khi so tai: chi dung khi vao che do nay, choi mot minh khong tai them gi
+  let doiThu = null, dichMan = null; const khienCho = { thay: false, x: 0, y: 0, z: 0, rong: 0, cao: 0, hp: 1 }, diemKhien = new THREE.Vector3();
+  function moDoiThu() {
+    if (doiThu) return; kit.napAnh = (tex) => renderer.initTexture(tex); doiThu = createDoiThu(scene, kit); renderer.compileAsync(scene, camera).catch(() => {});
+  }
+  /** dich: khung nguoi tren man hinh (diem anh) kem xa (met), hp 0..1; null la khong so tai */
+  function datDich(dich) { dichMan = dich; }
+  function veKhien(dt, menu) {
+    if (!doiThu) return; let cho = null;
+    if (dichMan && !menu) {
+      cho = khienCho; cho.thay = Boolean(dichMan.thay);
+      if (cho.thay) {
+        const k = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * dichMan.xa / cao; // met tren mot diem anh, o khoang cach nay
+        diemKhien.set((dichMan.x - rong / 2) * k, (cao / 2 - dichMan.y) * k, -dichMan.xa).applyMatrix4(camera.matrixWorld);
+        cho.x = diemKhien.x; cho.y = diemKhien.y; cho.z = diemKhien.z; cho.rong = dichMan.rong * k; cho.cao = dichMan.cao * k; cho.hp = dichMan.hp;
+      }
+    }
+    doiThu.update(dt, cho, camera);
   }
 
   function handleEvent(ev) {
@@ -111,14 +132,16 @@ export function createView(canvas) {
       case 'droneDown': if (ev.droneType === 'dragon') rongChet = 2.7; if (co) { if (laQuai(ev.droneType)) fx.spawnQuaiNo(ev.x, ev.y, ev.z, ev.droneType); else fx.spawnDroneExplosion(ev.x, ev.y, ev.z, ev.droneType || 'scout'); fx.spawnScore(ev.x, ev.y, ev.z, ev.points || 0, ev.combo || 1); } break;
       case 'droneCharge': { const e = dangBay.get(ev.id); if (e) e.chargePulse = 1; break; }
       case 'droneFire': if (co) fx.spawnEnemyMuzzle(ev.x, ev.y, ev.z, ev.co); break;
-      case 'voKhien': if (co) fx.spawnVoKhien(ev.x, ev.y, ev.z); break;
+      case 'khienTrung': if (co) doiThu?.trung(ev.x, ev.y, ev.z); break;
+      case 'khienBan': if (co) doiThu?.ban(ev.x, ev.y, ev.z); break;
+      case 'voKhien': if (co) doiThu?.haGuc(ev.x, ev.y, ev.z); break;
       case 'boltDown': if (co) fx.spawnBoltPop(ev.x, ev.y, ev.z); break;
       case 'playerHit': gun.triggerHitFlinch(); break;
       default: break;
     }
   }
 
-  function reset() { dangBay.clear(); rongChet = 0; longThan.hide(); fx.reset(); gun.reset(); dongDoi.reset(); quai.reset(); }
+  function reset() { dangBay.clear(); rongChet = 0; longThan.hide(); fx.reset(); gun.reset(); dongDoi.reset(); quai.reset(); dichMan = null; doiThu?.reset(); }
   const info = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, pixelRatio: renderer.getPixelRatio() });
 
   // Lop trong suot hai mat: ve mot luot. Mac dinh three.js ve hai luot va dich lai shader moi khung hinh
@@ -161,5 +184,5 @@ export function createView(canvas) {
     const taiAnh = new Promise((done) => { daNap = done; requestAnimationFrame(nap); });
     Promise.all([renderer.compileAsync(scene, camera), taiAnh]).then(xong, xong);
   });
-  return { camera, resize, render, handleEvent, reset, info, ready, gocHinh: () => fovGoc, setAllySide: dongDoi.datPhia, onCue(fn) { baoNhip = fn; } };
+  return { camera, resize, render, handleEvent, reset, moDoiThu, datDich, info, ready, gocHinh: () => fovGoc, setAllySide: dongDoi.datPhia, onCue(fn) { baoNhip = fn; } };
 }
