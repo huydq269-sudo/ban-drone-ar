@@ -1,269 +1,234 @@
-import * as THREE from 'three';
-import { QUAI, SAN, laQuai } from '../core/game.js';
+import * as T from 'three';
+import { QUAI } from '../core/game.js';
+import { LOAI_QUAI, KHOP, O_MANH } from './quai-khop.js';
 
-const LIVE=16, DEAD=12, MAX=LIVE+DEAD;
-const names=['doi','ong','rongcon','bocanh'];
-const rate=[19,15,8,7];
-const atlasURL=new URL('../../assets/quai-may.webp',import.meta.url);
-const atlas=typeof Image==='undefined'?null:await new THREE.TextureLoader().loadAsync(atlasURL.href).catch(drawSpare);
-// Mạng rớt đúng lúc tải ảnh: vẽ tạm bốn quả bóng có mắt để game vẫn chơi được.
-function drawSpare(){
-  const c=document.createElement('canvas');c.width=c.height=1024;
-  const g=c.getContext('2d');
-  ['#d3222c','#8f2fd0','#4fae22','#f06a12'].forEach((color,i)=>{
-    const x=256+512*(i%2),y=256+512*(i>>1);
-    const dot=(dx,dy,r,fill)=>{g.fillStyle=fill;g.beginPath();g.arc(x+dx,y+dy,r,0,7);g.fill();};
-    dot(0,0,i===1?160:225,color);
-    for(const s of [-1,1]){dot(s*62,-20,42,'#fff');dot(s*62,-14,22,'#0b2a33');}
-  });
-  return new THREE.CanvasTexture(c);
-}
-if(atlas) atlas.colorSpace=THREE.SRGBColorSpace;
+const LIVE = 16, DEAD = 12, CAP = (LIVE + DEAD) * 7;
+const clamp = x => Math.max(0, Math.min(x, 1));
+function smooth(x) { x = clamp(x); return x*x*(3-2*x); }
+const url = new URL('../../assets/quai-bay.webp', import.meta.url);
 
-// Một ô 512 px mỗi loài. Tọa độ trong ảnh mẫu tính từ góc trên trái.
-// Trọng số tăng từ khớp đến bàn chân, mỗi cặp chân có góc pha riêng.
-const vertexShader=`
-  attribute vec4 motion;
-  attribute vec4 action;
-  varying vec2 pixel;
-  varying vec4 state;
-  varying float reveal;
-  void main(){
-    float kind=motion.x, cycle=motion.y, run=motion.z, jump=motion.w;
-    float bite=action.x, hit=action.y, rise=action.z, death=action.w;
-    bool spider=kind==1., frog=kind==2., turtle=kind==3.;
-    vec2 p=vec2(uv.x,1.-uv.y);
-    if(spider) p.y=.5+(p.y-.5)*512./330.;
-    else p.y=(p.y*512.-8.)/496.;
-    p.x=(p.x*512.-8.)/496.;
-    pixel=p;
-    state=vec4(kind,bite,hit,death);
-    float side=sign(p.x-.5), x=abs(p.x-.5), y=p.y;
-    float swing=cycle+side*1.5708;
-    float bob=.031*sin(cycle*2.)*run;
-    float weight=0., stride=.145;
-    vec2 pos=vec2((p.x-.5)*2.15,(.501-y)*2.15);
-    if(spider){
-      // Giữ thân nhện đủ lớn, thu gọn sải chân.
-      pos.x=side*(min(x,.15)*6.4+max(0.,x-.15)*2.29);
-      pos.y=(.402-y)*3.62+max(0.,y-.61)*2.66;
-      // Sóng bước dọc theo các khớp, phần ngoài chân đổi hướng chậm hơn gối.
-      float leg=y-.58*x;
-      swing+=leg*12.+.55;
-      weight=smoothstep(.133,.415,x);
-      stride=.109;
-    }else if(frog){
-      pos.x*=1.09;
-      pos.y*=1.11;
-      float rear=smoothstep(.19,.29,x);
-      weight=max(rear*smoothstep(.44,.82,y),smoothstep(.68,.88,y));
-      swing=cycle+side*.33;
-      pos.x+=side*weight*(.11*cos(swing)*run+.13*jump);
-      pos.y+=weight*(jump*(rear*.47-.17)-.05*sin(swing)*run);
-      bob=.05*sin(cycle)*run-.06*jump;
-      stride=.075;
-    }else if(turtle){
-      pos.x*=1.08;
-      pos.y*=1.045;
-      weight=max(smoothstep(.65,.94,y),smoothstep(.32,.46,x)*smoothstep(.41,.76,y));
-      swing+=smoothstep(.26,.455,x)*2.8;
-      stride=.088;
-      bob=.023*cos(2.*cycle)*run;
-    }else{
-      pos.y=(.436-y)*2.52+max(0.,y-.71)*1.18;
-      pos.x*=1.21;
-      weight=max(smoothstep(.67,.88,y),smoothstep(.33,.45,x)*smoothstep(.47,.74,y));
-      swing+=smoothstep(.245,.45,x)*2.7;
-      stride=.124;
-      float claw=smoothstep(.16,.26,x)*(1.-smoothstep(.34,.43,x))*smoothstep(.44,.59,y)*(1.-smoothstep(.71,.8,y));
-      pos.x+=side*claw*(bite*.18+.025*sin(cycle));
-      pos.y+=claw*(.05*bite+.03*cos(cycle));
-    }
-    float stepWeight=run*weight;
-    float lift=max(0.,sin(swing));
-    pos.x+=stride*stepWeight*cos(swing);
-    pos.y+=stepWeight*(stride*lift-.042*cos(swing));
-    pos.y+=bob*(1.-weight);
-    pos.x*=1.+bite*.035;
-    pos.y*=1.-bite*.045;
-    float roll=(turtle?.058:.033)*sin(cycle)*run+hit*.07;
-    pos=mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*pos;
-    float squash=smoothstep(0.,.26,death);
-    pos.x*=1.+.13*squash;
-    pos.y=(pos.y+1.)*(1.-.72*squash)-1.+.65*sin(death*3.14159);
-    pos.y-=2.22*(1.-rise);
-    // Cổ chân gập khi chạm sàn thay vì cắt cụt mũi chân.
-    if(rise>=1. && death==0. && jump<.01 && pos.y<-.84)
-      pos.y=-.84-.17*(1.-exp((pos.y+.84)*5.88));
-    reveal=pos.y+1.03;
-    gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(pos,0.,1.);
-  }`;
-
-const fragmentShader=`
-  uniform sampler2D sheet;
-  varying vec2 pixel;
-  varying vec4 state;
-  varying float reveal;
-  void main(){
-    float kind=state.x,bite=state.y,hit=state.z,death=state.w;
-    if(reveal<0. || pixel.y<0. || pixel.y>1.) discard;
-    bool spider=kind==1.,frog=kind==2.,turtle=kind==3.;
-    vec2 p=pixel;
-    float x=abs(p.x-.5);
-    vec2 eye=spider?vec2(.085,.47):frog?vec2(.21,.233):turtle?vec2(.108,.58):vec2(.14,.48);
-    vec2 mouth=spider?vec2(.543,.046):frog?vec2(.435,.236):turtle?vec2(.667,.083):vec2(.57,.071);
-    float a=x/mouth.y;
-    float mid=mouth.x-a*a*(frog?.077:.021);
-    float gap=sqrt(max(0.,1.-a*a))*bite*(spider?.044:frog?.087:.078);
-    float dy=p.y-mid;
-    if(a<1.) p.y-=sign(dy)*gap*(1.-smoothstep(gap,gap+.095,abs(dy)));
-    vec2 size=vec2(496.,spider?330.:496.);
-    vec2 tile=vec2(mod(kind,2.),floor(kind*.5));
-    vec2 st=(tile+.5+(p-.5)*size/512.)*.5;
-    vec4 texel=texture2D(sheet,vec2(st.x,1.-st.y));
-    if(texel.a<.44) discard;
-    vec3 col=texel.rgb;
-    if(gap>.001&&abs(dy)<gap){
-      float height=dy/gap;
-      col=mix(vec3(.038,.002,.008),vec3(.78,.048,.037),smoothstep(.08,.69,height));
-      if(height<-.36-abs(a-.57)*4.2) col=vec3(1.,.91,.68);
-    }
-    vec2 offset=(vec2(x,pixel.y)-eye)/(spider?vec2(.049,.082):turtle?vec2(.06,.064):vec2(.095,.1));
-    float glow=exp(-dot(offset,offset)*1.45)*bite;
-    col+=glow*vec3(1.85,.87,.22);
-    col=mix(col,vec3(1.,.85,.53),hit*.79);
-    if(death>.29){
-      float grain=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))));
-      if(grain<smoothstep(.29,1.,death)) discard;
-    }
-    gl_FragColor=vec4(col,1.);
-    #include <colorspace_fragment>
-  }`;
-
-function batch(root,geo,mat){
-  const mesh=new THREE.InstancedMesh(geo,mat,MAX);
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.frustumCulled=false;
-  mesh.count=0;
-  root.add(mesh);
-  return mesh;
-}
-function slots(n){
-  return Array.from({length:n},()=>({id:null,kind:0,x:0,y:0,z:0,r:0,age:0,cycle:0,hit:0,seen:false}));
-}
-
-export function createQuai(scene, kit){
-  const root=new THREE.Group();
-  scene.add(root);
-  const grid=new THREE.PlaneGeometry(1,1,32,30);
-  const motion=new THREE.InstancedBufferAttribute(new Float32Array(MAX*4),4).setUsage(THREE.DynamicDrawUsage);
-  const action=new THREE.InstancedBufferAttribute(new Float32Array(MAX*4),4).setUsage(THREE.DynamicDrawUsage);
-  grid.setAttribute('motion',motion);
-  grid.setAttribute('action',action);
-  const body=batch(root,grid,new THREE.ShaderMaterial({
-    uniforms:{sheet:{value:atlas}},vertexShader,fragmentShader,toneMapped:false
-  }));
-  const shadow=batch(root,new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
-    transparent:true,depthWrite:false,toneMapped:false,
-    vertexShader:`
-      varying vec2 p;
-      void main(){
-        p=uv*2.-1.;
-        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
-      }`,
-    fragmentShader:`
-      varying vec2 p;
-      void main(){gl_FragColor=vec4(.035,.019,.012,.48*pow(max(0.,1.-dot(p,p)),2.));}`
-  }));
-  const alive=slots(LIVE),dead=slots(DEAD);
-  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),p=new THREE.Vector3(),s=new THREE.Vector3();
-  const ground=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-Math.PI/2);
-  const up=new THREE.Vector3(0,1,0),origin=new THREE.Vector3();
-  let cursor=0;
-  function find(id){
-    for(let i=0;i<LIVE;i++) if(alive[i].id===id) return alive[i];
-    return null;
+function drawSpare() {
+  const c = document.createElement('canvas');
+  c.width = 2048; c.height = 1024;
+  const ctx = c.getContext('2d');
+  function dot(x,y,a,b,color) {
+    ctx.fillStyle=color; ctx.beginPath(); ctx.ellipse(x,y,a,b,0,0,Math.PI*2); ctx.fill();
   }
-  function assign(d,kind,age){
-    for(let i=0;i<LIVE;i++){
-      const a=alive[i];
-      if(a.id!==null) continue;
-      a.id=d.id;a.kind=kind;a.age=age;a.cycle=(d.id*2.399963)%6.283185;
-      a.seen=false;a.hit=0;
+  LOAI_QUAI.forEach((name,i)=>{
+    const color = ['#9554ec','#ffc51a','#15ceb4','#ff7416'][i];
+    for (const [part,[x,y,w,h]] of Object.entries(O_MANH)) {
+      ctx.setTransform(w,0,0,h,x+i%2*1024,y+(i>>1)*512);
+      if (part==='than') dot(.5,.5,.408,.408,color);
+      else if (part==='dau') {
+        dot(.5,.53,.4,.36,color);
+        for (const u of [.33,.67]) {dot(u,.5,.12,.13,'white'); dot(u,.5,.065,.08,'#092044');}
+      } else if(part==='duoi') dot(.5,.45,.12,.43,color);
+      else dot(.5,.5,.49,.21,part==='canhNgoai'?'#b9edff':color);
+    }
+  });
+  return new T.CanvasTexture(c);
+}
+async function loadAtlas(){
+  if(typeof Image==='undefined') return null;
+  const tex=await new T.TextureLoader().loadAsync(url.href).catch(drawSpare);
+  tex.colorSpace=T.SRGBColorSpace;
+  tex.generateMipmaps=false;
+  tex.minFilter=T.LinearFilter;
+  return tex;
+}
+const atlas=await loadAtlas();
+// Local offsets, positive Y upwards. Keep the atlas layout out of the animation code.
+const parts=LOAI_QUAI.map((name,i)=>{
+  const out={};
+  for(const [key,[x,y,w,h]] of Object.entries(O_MANH)){
+    const {to,khop,gan}=KHOP[name][key];
+    out[key]={size:to,x:(.5-khop[0])*to,y:(khop[1]-.5)*to,
+      ax:gan?.[0]??0,ay:gan?.[1]??0,u:(x+i%2*1024+1)/2048,v:1-(y+(i>>1)*512+h-1)/1024,
+      w:(w-2)/2048,h:(h-2)/1024};
+  }
+  return out;
+});
+
+const vertexShader=`
+attribute vec4 tile, effect;
+varying vec4 rect, fx;
+varying vec2 st;
+void main(){
+  rect=tile; fx=effect; st=uv;
+  gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+}`;
+const fragmentShader=`
+uniform sampler2D picture;
+uniform vec3 sangPhong;
+varying vec4 rect, fx;
+varying vec2 st;
+void main(){
+  vec2 p=st;
+  float bite=fx.x;
+  bool face=fx.w>1.5;
+  float gap=0.;
+  // Feet are painted into the lower corners of the body tile.
+  if(fx.w>.5 && !face){
+    float foot=(1.-smoothstep(.07,.32,p.y))*smoothstep(.07,.23,abs(p.x-.5));
+    p.x+=foot*(fx.w-1.)*.055;
+  }
+  if(face){
+    vec2 q=(p-vec2(.5,.218))/vec2(.152,.018+.076*bite);
+    gap=(1.-smoothstep(.85,1.,length(q)))*smoothstep(.1,.65,bite);
+    p.y+=bite*.044*(1.-smoothstep(.06,.34,p.y));
+  }
+  vec4 c=texture2D(picture,rect.xy+rect.zw*p);
+  float a=c.a;
+  if(fx.w<-.01){
+    vec2 d=vec2(0.,-fx.w*abs(p.x-.06)*.08);
+    vec4 b=texture2D(picture,rect.xy+rect.zw*clamp(p+d,0.,1.));
+    vec4 e=texture2D(picture,rect.xy+rect.zw*clamp(p-d,0.,1.));
+    a=.56*c.a+.22*(b.a+e.a);
+    c.rgb=(.56*c.rgb*c.a+.22*(b.rgb*b.a+e.rgb*e.a))/max(.001,a);
+  }
+  // Screen-door opacity keeps real depth and avoids dark translucent edges on AR.
+  float threshold=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  if(a<.08 || smoothstep(.08,.93,a)*fx.z<=threshold)discard;
+  vec2 eye=vec2(abs(p.x-.5)-.17,p.y-.495);
+  float mask=face?1.-smoothstep(.092,.159,length(eye)):0.;
+  float lit=smoothstep(.69,.97,max(c.g,min(c.r,c.b)))*smoothstep(.32,.72,max(c.r,c.b));
+  vec3 rgb=c.rgb*mix(sangPhong,vec3(1.),max(mask,lit));
+  rgb=mix(rgb,vec3(.095,.002,.009),gap);
+  rgb+=mask*bite*vec3(2.2,.64,.032);
+  rgb+=fx.y*vec3(1.,.84,.62);
+  gl_FragColor=vec4(rgb,1.);
+  #include <colorspace_fragment>
+}`;
+
+function slot(){
+  return {id:null,type:'',age:0,x:0,y:0,z:0,r:0,phase:0,bank:0,vy:0,vz:0,
+    hit:0,seen:false,tail:0,bite:0};
+}
+export function createQuai(scene,kit={}){
+  const root=new T.Group(); scene.add(root);
+  const geometry=new T.PlaneGeometry(1,1);
+  function attr(name){
+    const a=new T.InstancedBufferAttribute(new Float32Array(CAP*4),4).setUsage(T.DynamicDrawUsage);
+    geometry.setAttribute(name,a); return a;
+  }
+  const tile=attr('tile'),effect=attr('effect');
+  const material=new T.ShaderMaterial({vertexShader,fragmentShader,side:T.DoubleSide,
+    uniforms:{picture:{value:atlas},sangPhong:kit.sangPhong??{value:new T.Color(0xffffff)}}});
+  const flock=new T.InstancedMesh(geometry,material,CAP);
+  flock.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  flock.frustumCulled=false; flock.count=0; root.add(flock);
+  const live=Array.from({length:LIVE},slot),dead=Array.from({length:DEAD},slot);
+  let cursor=0,n=0,flash=0,alpha=1,bite=0;
+  function find(id){
+    for(let i=0;i<LIVE;i++) if(live[i].id===id)return live[i];
+  }
+  function spawn(id,type,age){
+    for(let i=0;i<LIVE;i++)if(live[i].id===null){
+      const a=live[i];a.id=id;a.type=type;a.age=age;
+      a.phase=(Number(id)||i)*2.39996%6.28319;
+      a.hit=a.bank=a.vy=a.vz=a.tail=a.bite=0;
       return a;
     }
-    return null;
   }
   function handleEvent(e){
-    if(!e || e.id==null || (e.droneType!=null&&!laQuai(e.droneType))) return;
+    if(e.droneType && !LOAI_QUAI.includes(e.droneType))return;
     const a=find(e.id);
-    if(e.type==='droneHit'){
-      if(a) a.hit=1;
-      return;
-    }
-    if(!laQuai(e.droneType)) return;
-    const k=names.indexOf(e.droneType);
-    if(e.type==='quaiLen'&&!a) assign(e,k,0);
-    if(e.type==='quaiCan'&&a) a.cycle=Math.round(a.cycle/Math.PI)*Math.PI;
-    if(e.type==='droneDown'){
+    if(e.type==='quaiLen'&&!a)spawn(e.id,e.droneType,0);
+    if(e.type==='quaiCan'&&a)a.bite=.01;
+    if(e.type==='droneHit'&&a)a.hit=1;
+    if(e.type==='droneDown'&&LOAI_QUAI.includes(e.droneType)){
       const b=dead[cursor];cursor=(cursor+1)%DEAD;
-      b.id=e.id;b.kind=k;b.age=0;b.x=e.x;b.y=e.y;b.z=e.z;
-      b.r=QUAI[e.droneType].radius;b.cycle=a?a.cycle:0;
-      if(a) a.id=null;
+      b.id=e.id;b.type=e.droneType;b.x=e.x;b.y=e.y;b.z=e.z;
+      b.age=0;b.phase=a?.phase??0;b.bank=a?.bank??0;b.tail=a?.tail??0;
+      b.r=QUAI[b.type].radius;b.vy=b.vz=b.hit=b.bite=0;
+      if(a)a.id=null;
     }
   }
-  function draw(i,a,camera,run,jump,bite,hit,rise,death){
-    const r=a.r;
-    p.set(a.x,a.y,a.z);
-    const target=camera?camera.position:origin;
-    m.lookAt(target,p,up);
-    q.setFromRotationMatrix(m);
-    const recoil=Math.min(.038,.034*hit+.03*bite);
-    const f=recoil/Math.max(.01,p.distanceTo(target));
-    p.x+=(p.x-target.x)*f;p.y+=(p.y-target.y)*f;p.z+=(p.z-target.z)*f;
-    body.setMatrixAt(i,m.compose(p,q,s.setScalar(r)));
-    motion.setXYZW(i,a.kind,a.cycle,run,jump);
-    action.setXYZW(i,bite,hit,rise,death);
-    const radius=r*(1.47-.7*jump)*rise*(1-death*death);
-    shadow.setMatrixAt(i,m.compose(p.set(a.x,SAN+.003,a.z),ground,s.set(radius,radius*.92,1)));
+  const base=new T.Matrix4(),local=new T.Matrix4(),world=new T.Matrix4();
+  const pos=new T.Vector3(),origin=new T.Vector3(),up=new T.Vector3(0,1,0);
+  const scale=new T.Vector3(),rot=new T.Quaternion(),angles=new T.Euler();
+  // Piece matrices use radius units. A mirrored basis flips the artwork but not the hinge.
+  function piece(part,x,y,z,angle,side,sx,sy,kind,back=0){
+    const c=Math.cos(angle),s=Math.sin(angle),u=side*c*sx,v=s*sx,w=-side*s*sy,h=c*sy;
+    local.set(u*part.size,w*part.size,0,x+u*part.x+w*part.y,
+              v*part.size,h*part.size,0,y+v*part.x+h*part.y,
+              -part.size*back,0,1,z-part.x*back,0,0,0,1);
+    flock.setMatrixAt(n,world.multiplyMatrices(base,local));
+    tile.setXYZW(n,part.u,part.v,part.w,part.h);
+    effect.setXYZW(n++,bite,flash,alpha,kind);
+  }
+  function draw(a,death){
+    const type=a.type,bat=type==='doi',bee=type==='ong',beetle=type==='bocanh';
+    const p=parts[LOAI_QUAI.indexOf(type)],phase=a.phase;
+    const glide=smooth((.4-a.vy)/.84);
+    const amp=bee||beetle?1:(1-.89*glide)*(bat?.67+.33*Math.sin(.29*phase):1);
+    const load=smooth(a.bite/.35),dive=smooth((a.bite-.42)/.25),fold=smooth(death*3);
+    const lift=load*(1-dive),wave=Math.sin(phase),roll=a.bank+.28*a.hit*Math.sin(10*a.hit);
+    bite=load;alpha=smooth(a.age/.3);flash=Math.max(0,2*a.hit-1);
+    if(death){alpha=1-smooth((death-.35)/.65);flash=Math.max(0,1-death*9)}
+    const r=a.r*(1-.44*death*death),recoil=1+.048*Math.sin(a.hit*Math.PI);
+    pos.set(a.x*recoil,a.y*recoil+r*(.036*lift-.052*dive-.035*amp*wave)-1.78*death*death,a.z*recoil);
+    base.lookAt(origin,pos,up);
+    rot.setFromEuler(angles.set(.25*dive-.15*lift+.109*Math.tanh(a.vz*.22)-.1*a.vy,0,
+      roll+death*6.28*(a.id%2?1:-1),'ZXY'));
+    base.multiply(local.makeRotationFromQuaternion(rot)).scale(scale.setScalar(r)).setPosition(pos);
+    const inner=p.canhTrong,outer=p.canhNgoai;
+    for(let s=-1;s<=1;s+=2){
+      const wobble=s*.43*a.hit*Math.sin(a.hit*12);
+      const flap=amp*(1-load*.87)*(1-fold);
+      const angle=(beetle?.59:bee?.45+.34*wave*flap:.14+(bat?.66:.81)*flap*wave)
+          +.71*lift-.68*dive-1.17*fold+wobble;
+      const lag=flap*Math.sin(phase-.96);
+      const out=bee||beetle?(bee?-.13:.02)+lag*.41+.43*lift-.91*dive-1.4*fold-wobble
+          :angle*.4+.64*lag-.16+.49*lift-.6*dive-.73*fold-wobble;
+      const sweep=(bee||beetle?1:.65)*(1-.52*dive-.43*fold+.17*fold*dive);
+      const x=inner.ax,y=inner.ay;
+      // Twin wings pivot separately; segmented wings share the moving elbow.
+      const separate=bee||beetle;
+      const ex=separate?x+outer.ax*.19:x+outer.ax*sweep*Math.cos(angle)-outer.ay*Math.sin(angle);
+      const ey=separate?y+outer.ay-.14:y+outer.ax*sweep*Math.sin(angle)+outer.ay*Math.cos(angle);
+      const back=.075+.24*dive+.21*fold+.042*lag;
+      piece(outer,s*ex,ey,-.13-(separate?0:outer.ax*back),out,s,sweep,1,separate?-1.55:0,back);
+      piece(inner,s*x,y,-.09,angle,s,sweep,1,bee?-1.8:0,back);
+    }
+    piece(p.duoi,p.duoi.ax,p.duoi.ay,-.07,.21*Math.sin(phase*.51-.9)-a.tail,1,1,1,0);
+    piece(p.than,p.than.ax,p.than.ay,0,0,1,1,1,1+.31*Math.sin(phase*.5-1.3)-.19*a.tail);
+    piece(p.dau,p.dau.ax,p.dau.ay+.066*lift-.099*dive,.06,-roll*.89,1,1,1,2);
   }
   function update(ds,camera,dt,time){
-    let n=0;
-    for(let i=0;i<LIVE;i++) alive[i].seen=false;
-    for(let i=0;i<ds.length&&n<LIVE;i++){
+    n=0;
+    for(let i=0;i<LIVE;i++)live[i].seen=false;
+    const k=1-Math.exp(-11*dt);
+    for(let i=0;i<ds.length;i++){
       const d=ds[i];
-      if(d.dead||!laQuai(d.type)) continue;
-      const a=find(d.id)||assign(d,names.indexOf(d.type),.3);
-      if(!a) continue;
-      a.seen=true;a.age+=dt;
-      a.x=d.x;a.y=d.y;a.z=d.z;a.r=d.radius;
-      const speed=Math.min(1.45,Math.hypot(d.vx,d.vz)/QUAI[d.type].toc);
-      const jump=Math.min(1,Math.max(0,(d.y-SAN-d.radius)/.75));
-      const bite=Math.min(1,d.charging||0);
-      a.cycle+=dt*rate[a.kind]*(.42+.58*speed)*(1-.8*bite);
-      const u=Math.min(1,a.age/.30);
-      draw(n++,a,camera,Math.min(1,speed)*(1-bite),jump,bite,
-        Math.max(a.hit,d.flash||0),u*u*(3-2*u),0);
-      a.hit=Math.max(0,a.hit-dt*9);
+      if(d.dead||!LOAI_QUAI.includes(d.type))continue;
+      const a=find(d.id)||spawn(d.id,d.type,.3);if(!a)continue;
+      a.type=d.type;a.x=d.x;a.y=d.y;a.z=d.z;a.r=d.radius;a.seen=true;a.age+=dt;
+      const dist=Math.max(.001,Math.hypot(d.x,d.z)),vx=d.vx||0,vz=d.vz||0;
+      const lateral=(-d.z*vx+d.x*vz)/dist;
+      a.bank+=k*(-.52*Math.tanh(.48*lateral)-a.bank);
+      a.vy+=k*(Math.tanh(d.vy||0)-a.vy);
+      a.vz+=k*(-(d.x*vx+d.z*vz)/dist-a.vz);
+      a.tail+=(1-Math.exp(-5*dt))*(a.bank*.84-a.tail);
+      a.bite=d.charging||0;a.hit=Math.max(d.flash||0,a.hit-dt*5,0);
+      const hz=d.type==='doi'?5.6:d.type==='ong'?13.4:d.type==='bocanh'?8.8:2.13;
+      a.phase+=dt*6.283185*hz*(1+.055*Math.sin(a.id*7.82)+.075*a.vy)*(1-.85*a.hit);
+      draw(a,0);
     }
-    for(let i=0;i<LIVE;i++) if(!alive[i].seen) alive[i].id=null;
+    for(let i=0;i<LIVE;i++)if(!live[i].seen)live[i].id=null;
     for(let i=0;i<DEAD;i++){
-      const a=dead[i];
-      if(a.id===null) continue;
-      a.age+=dt;
-      if(a.age>=.45-1e-8){a.id=null;continue;}
-      draw(n++,a,camera,0,0,0,Math.max(0,1-a.age*12),1,a.age/.45);
+      const b=dead[i];if(b.id===null)continue;
+      b.age+=dt;if(b.age>=.5-1e-8){b.id=null;continue}
+      draw(b,b.age*2);
     }
-    body.count=shadow.count=n;
-    if(n){
-      body.instanceMatrix.needsUpdate=shadow.instanceMatrix.needsUpdate=true;
-      motion.needsUpdate=action.needsUpdate=true;
-    }
+    flock.count=n;
+    if(n)flock.instanceMatrix.needsUpdate=tile.needsUpdate=effect.needsUpdate=true;
   }
   function reset(){
-    for(let i=0;i<LIVE;i++) alive[i].id=null;
-    for(let i=0;i<DEAD;i++) dead[i].id=null;
-    cursor=body.count=shadow.count=0;
+    for(let i=0;i<LIVE;i++)live[i].id=null;
+    for(let i=0;i<DEAD;i++)dead[i].id=null;
+    cursor=flock.count=0;
   }
   return {root,update,handleEvent,reset};
 }
+
