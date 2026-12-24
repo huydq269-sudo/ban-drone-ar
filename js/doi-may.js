@@ -19,11 +19,12 @@ const LOI = {
 };
 
 export function createDoiMay({ docKyLuc, dau, coCamera, moThietBi, vaoTran, doiGame, dungLai, choiTiep, veNha, baoTin, manHinh, dotDau = 1 }) {
-  const ui = createDoiUI(); let phong = null, chu = false, tran = null, toiSan = false, banSan = false, trongTran = false, hen = 0, henKieu = 0, ketCuoi = null, kieu = 'chung'; // kieu: 'chung' cung ban quai, 'dau' ban nhau
+  const ui = createDoiUI(); let phong = null, chu = false, tran = null, toiSan = false, xongSan = false, banSan = false, lanSan = 0, trongTran = false, hen = 0, henKieu = 0, ketCuoi = null, kieu = 'chung'; // kieu: 'chung' cung ban quai, 'dau' ban nhau
+  // toiSan: da bam SAN SANG, may con dang mo camera va tai bo nhan nguoi. xongSan: may nay xong that, luc do moi duoc dem nguoc
   const link = (ma) => { const u = new URL(location.href); u.search = ''; u.hash = ''; u.pathname = u.pathname.replace(/index\.html$/, ''); u.searchParams.set('phong', ma); return u.href; };
   const gui = (m, nhanh) => phong?.gui(m, nhanh) ?? false;
 
-  function don() { clearTimeout(hen); clearTimeout(henKieu); dau.hud.dongKetQua(); const p = phong; phong = null; tran = null; toiSan = banSan = trongTran = false; ketCuoi = null; if (p) { p.onTrangThai = p.onNhan = null; p.dong(); } ui.hud(null); ui.ketQua(false); }
+  function don() { clearTimeout(hen); clearTimeout(henKieu); dau.hud.dongKetQua(); const p = phong; phong = null; tran = null; toiSan = xongSan = banSan = trongTran = false; ketCuoi = null; if (p) { p.onTrangThai = p.onNhan = null; p.dong(); } ui.hud(null); ui.ketQua(false); }
   function moNen() { manHinh('phong'); document.body.classList.add('mode-menu'); }
   function loi(lyDo, thuLai) { const [tua, chuVan] = LOI[lyDo] ?? LOI.khongNoiDuoc; don(); veNha(); moNen(); ui.hien('loi', { tua, chu: chuVan, thuLai }); }
 
@@ -31,7 +32,7 @@ export function createDoiMay({ docKyLuc, dau, coCamera, moThietBi, vaoTran, doiG
   function taoTran(k) {
     clearTimeout(henKieu); kieu = k; const g = k === 'dau' ? createDau({ gui, chu, nham: dau.nham }) : chu ? createHostGame(createGame(), gui) : createGuestGame(gui);
     if (k === 'chung') g.state.best = docKyLuc(); else dau.chuanBi(); // tai san trong luc hai ban con dang dung vao cho
-    tran = g; toiSan = false; ui.hien('sanSang', { chu, dau: k === 'dau' });
+    tran = g; toiSan = xongSan = false; ui.hien('sanSang', { chu, dau: k === 'dau' });
   }
 
   function mo(laChu, ma, k = 'chung') {
@@ -45,7 +46,7 @@ export function createDoiMay({ docKyLuc, dau, coCamera, moThietBi, vaoTran, doiG
         if (trongTran) { baoTin('Đã nối lại.'); if (chu) { tran.guiLai?.(); if (tran.state.phase === 'paused') gui({ t: 'dung' }); else if (tran.state.phase === 'over' && ketCuoi) gui({ t: 'sk', ds: [ketCuoi] }); } return; }
         if (laChu) { gui({ t: 'kieu', k: kieu }); taoTran(kieu); }
         else { tran = null; clearTimeout(henKieu); henKieu = setTimeout(() => { if (phong === p && !tran) taoTran('chung'); }, 2500); } // may chu ban cu khong noi kieu
-      } else if (ten === 'mat') { if (trongTran) baoTin('Mạng chập chờn, đang nối lại...', 20000); else { clearTimeout(hen); toiSan = banSan = false; ui.hien('dangNoi', { ma: p.ma }); } }
+      } else if (ten === 'mat') { if (trongTran) baoTin('Mạng chập chờn, đang nối lại...', 20000); else { clearTimeout(hen); toiSan = xongSan = banSan = false; ui.hien('dangNoi', { ma: p.ma }); } }
       else if (ten === 'het') {
         if (trongTran && chu && !tran.state.dau && tran.state.phase !== 'over') { tran.boBan(); trongTran = false; phong = null; ui.hud(null); baoTin('Bạn kia đã rời phòng. Bạn chơi tiếp một mình.', 5000); if (tran.state.phase === 'paused') manHinh('paused'); return; }
         if (trongTran && tran.state.phase === 'over') { phong = null; return; } // con xem bang diem
@@ -65,7 +66,7 @@ export function createDoiMay({ docKyLuc, dau, coCamera, moThietBi, vaoTran, doiG
     else if (m.t === 'tiep') { if (trongTran && tran.state.phase === 'paused' && !choiTiep(true)) gui({ t: 'dung' }); }
     else tran?.nhan(m);
   }
-  function thuVao() { if (!chu || !toiSan || !banSan || !phong) return; gui({ t: 'dem' }); demNguoc(); }
+  function thuVao() { if (!chu || !xongSan || !banSan || !phong) return; xongSan = banSan = false; gui({ t: 'dem' }); demNguoc(); }
   function demNguoc() {
     manHinh('phong'); trongTran = false; ui.hud(null); let so = 3; clearTimeout(hen); doiGame(tran); dungLai(false);
     const nhip = () => { if (!phong) return; if (so > 0) { ui.hien('dem', { so: so--, dau: kieu === 'dau' }); hen = setTimeout(nhip, 900); } else if (chu) vao({ wave: dotDau }); };
@@ -80,12 +81,12 @@ export function createDoiMay({ docKyLuc, dau, coCamera, moThietBi, vaoTran, doiG
   ui.on('vao', (ma) => { if (maDung(ma)) mo(false, ma); });
   ui.on('huy', () => { don(); moNen(); ui.hien('chon'); }); ui.on('veNha', () => { don(); ui.an(); veNha(); });
   ui.on('sanSang', async () => { // cu cham nay cung la luc xin quyen camera, cam bien, mo tieng
-    if (toiSan) return; const p = phong, conDo = () => phong === p && p && toiSan; toiSan = true; ui.an(); await moThietBi(); if (!conDo()) return;
+    if (toiSan) return; const p = phong, lan = ++lanSan, conDo = () => phong === p && p && toiSan && lan === lanSan; toiSan = true; ui.an(); await moThietBi(); if (!conDo()) return;
     if (kieu === 'dau') {
       const lui = chu ? 'taoDau' : 'nhap'; if (!coCamera()) return loi('khongCamera', lui);
       if (!dau.mat.san) { moNen(); ui.hien('taiNhan'); try { await dau.mat.tai(ui.tienDo); } catch { if (phong === p) loi('khongNhan', lui); return; } if (!conDo()) return; }
     }
-    moNen(); ui.hien('choBan'); gui({ t: 'san', k: kieu }); thuVao();
+    moNen(); ui.hien('choBan'); xongSan = true; gui({ t: 'san', k: kieu }); thuVao();
   });
 
   return {
