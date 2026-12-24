@@ -110,7 +110,8 @@ export function createView(canvas) {
       case 'droneHit': { if (co) fx.spawnHitSparks(ev.x, ev.y, ev.z, Math.min(1, Math.hypot(ev.x, ev.y, ev.z) / 8)); const e = dangBay.get(ev.id); if (e) e.hitJolt = 1; if (co && ev.crit && !ev.ban) fx.spawnCrit(ev.x, ev.y, ev.z, ev.dmg); break; }
       case 'droneDown': if (ev.droneType === 'dragon') rongChet = 2.7; if (co) { if (laQuai(ev.droneType)) fx.spawnQuaiNo(ev.x, ev.y, ev.z, ev.droneType); else fx.spawnDroneExplosion(ev.x, ev.y, ev.z, ev.droneType || 'scout'); fx.spawnScore(ev.x, ev.y, ev.z, ev.points || 0, ev.combo || 1); } break;
       case 'droneCharge': { const e = dangBay.get(ev.id); if (e) e.chargePulse = 1; break; }
-      case 'droneFire': if (co) fx.spawnEnemyMuzzle(ev.x, ev.y, ev.z); break;
+      case 'droneFire': if (co) fx.spawnEnemyMuzzle(ev.x, ev.y, ev.z, ev.co); break;
+      case 'voKhien': if (co) fx.spawnVoKhien(ev.x, ev.y, ev.z); break;
       case 'boltDown': if (co) fx.spawnBoltPop(ev.x, ev.y, ev.z); break;
       case 'playerHit': gun.triggerHitFlinch(); break;
       default: break;
@@ -160,5 +161,5 @@ export function createView(canvas) {
     const taiAnh = new Promise((done) => { daNap = done; requestAnimationFrame(nap); });
     Promise.all([renderer.compileAsync(scene, camera), taiAnh]).then(xong, xong);
   });
-  return { camera, resize, render, handleEvent, reset, info, ready, setAllySide: dongDoi.datPhia, onCue(fn) { baoNhip = fn; } };
+  return { camera, resize, render, handleEvent, reset, info, ready, gocHinh: () => fovGoc, setAllySide: dongDoi.datPhia, onCue(fn) { baoNhip = fn; } };
 }
