@@ -195,6 +195,7 @@ export function createUI() {
   let introTimers = [];
   let bossCutinPlayed = false;
   let pendingBossCutin = false;
+  let banCho = null; // loi bao vao ban den trong luc canh mo dau con che man hinh
   let bossCutinTimer = 0;
 
   function applyHeroUI(hero) {
@@ -282,8 +283,11 @@ export function createUI() {
       introOverlay.hidden = true;
       introOverlay.classList.remove('is-p1', 'is-p2', 'is-p3', 'is-out');
     }
-    if (wasActive && pendingBossCutin && currentScreen === 'hud') {
-      triggerBossCutin();
+    const ban = banCho;
+    banCho = null;
+    if (wasActive && currentScreen === 'hud') {
+      if (ban) handleEvent(ban);
+      if (pendingBossCutin) triggerBossCutin();
     }
   }
 
@@ -526,7 +530,7 @@ export function createUI() {
       el.classList.toggle('is-active', active);
     }
 
-    if (name === 'hud' && prevScreen !== 'paused' && prevScreen !== 'hud') {
+    if (name === 'hud' && prevScreen !== 'paused' && prevScreen !== 'hud' && !(data && data.moDau === false)) {
       startIntro();
     }
 
@@ -979,6 +983,7 @@ export function createUI() {
 
       case 'waveStart': {
         const w = ev.wave || 1;
+        if (introActive && !ev.dragon) { banCho = ev; break; }
         if (ev.dragon) {
           // Ten va loi nhac nam o thanh mau, khong che canh rong sa xuong
           if (waveBanner) waveBanner.hidden = true;
@@ -1023,5 +1028,7 @@ export function createUI() {
     showScreen,
     update,
     handleEvent,
+    /** Canh mo dau dang che man hinh, main.js giu tran lai cho xong */
+    get dangMoDau() { return introActive; },
   };
 }

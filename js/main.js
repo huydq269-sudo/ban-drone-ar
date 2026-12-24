@@ -216,7 +216,7 @@ function boot() {
     orientation.beginMatch();
     orientationNotice = false;
     updateCamera(0);
-    ui.showScreen('hud');
+    ui.showScreen('hud', { moDau: !state.dau }); // hai nguoi ban nhau thi khong co rong, vao thang
     if (!cameraAvailable) notice('Không có camera. Trò chơi sẽ dùng nền tối.');
     deliverEvents();
     if (document.hidden) pause();
@@ -396,7 +396,10 @@ function boot() {
   function frame(now) {
     const dt = previousTime ? Math.min(0.05, (now - previousTime) / 1000) : 0;
     previousTime = now;
-    if (state.phase === 'playing') {
+    if (state.phase === 'playing' && ui.dangMoDau && !(doi.dang && doi.phia === -1)) {
+      updateCamera(dt); // canh mo dau con che man hinh: tran doi, khong ai mat giap oan. May khach van chay theo may chu
+      updateAim();
+    } else if (state.phase === 'playing') {
       updateCamera(dt);
       if (!orientationNotice && orientation.mode === 'manual') {
         orientationNotice = true;
