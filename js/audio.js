@@ -643,6 +643,113 @@ function synthShot(variantIdx, sr) {
 }
 
 // ============================================================================
+// 2B. CHUONG CUA HAI BE: SET (nut roi + ho quang ret ret + am ren) va LUA (phut lua + dam)
+// Dai chinh 500..3500 Hz: loa dien thoai khong phat noi duoi 400 Hz, tieng dat o do thi nghe nhu mat
+// ============================================================================
+
+const SET_BIEN = [
+  { cao: 1.00, mau: 1 }, { cao: 1.09, mau: 2 }, { cao: 0.92, mau: 3 }, { cao: 1.04, mau: 4 },
+];
+
+function synthSet(v, sr) {
+  const { cao, mau } = SET_BIEN[v % SET_BIEN.length];
+  const len = Math.round(0.36 * sr), L = new Float32Array(len), R = new Float32Array(len);
+  const rng = mulberry32(makeSeed(818, mau, 77));
+
+  // 1. Nut: khong khi bi xe trong 5 ms dau
+  const nutHp = createBiquad('highpass', sr, 750, 0.7071), nutLp = createBiquad('lowpass', sr, 8200, 0.7071);
+  // 2. Ho quang: chuoi tia danh khong deu, moi tia dap vao ba khoang vang
+  const vang = [[880, 2.6, 1.0], [1750, 2.8, 1.05], [3150, 2.4, 0.62]].map(([f, q, a]) => [createBiquad('bandpass', sr, f * cao, q), a]);
+  let tiaKe = 0.0015, tia = 0;
+  // 3. Dien u: rang cua gan vo, chi lay hoa am tren
+  const uHp = createBiquad('highpass', sr, 420, 0.7071), uLp = createBiquad('lowpass', sr, 2400, 0.7071);
+  let pha = 0, phaDam = 0;
+  // 4. Am ren phia sau, hai tai khac nhau
+  const renL = createBiquad('lowpass', sr, 1800, 0.7071), renR = createBiquad('lowpass', sr, 1700, 0.7071), renHp = createBiquad('highpass', sr, 170, 0.7071);
+  let cuon = 1, cuonDich = 1;
+
+  for (let i = 0; i < len; i++) {
+    const t = i / sr, atk = Math.min(1, t / 0.00025);
+    const nut = stepBiquad(nutLp, stepBiquad(nutHp, randGauss(rng))) * atk * Math.exp(-t / 0.0052) * 1.5;
+
+    if (t >= tiaKe && t < 0.24) {
+      tia = (0.45 + rng() * 0.85) * Math.exp(-t / 0.085);
+      tiaKe = t + (0.0042 + 0.030 * t) * (0.55 + rng() * 0.95);
+    }
+    tia *= 1 - 1 / (0.0013 * sr);
+    const dap = randGauss(rng) * tia;
+    let hq = 0;
+    for (const [flt, a] of vang) hq += stepBiquad(flt, dap) * a;
+    hq = softClip(hq * 3.4, 1.7) * 0.72;
+
+    pha = (pha + (128 - 90 * t) * cao / sr) % 1;
+    const u = softClip(stepBiquad(uLp, stepBiquad(uHp, pha * 2 - 1)) * 2.6 * (0.55 + 0.45 * Math.min(1, tia * 4)), 1.6) * Math.min(1, t / 0.003) * Math.exp(-t / 0.062) * 0.42;
+
+    phaDam += TWO_PI * (120 + 470 * Math.exp(-t / 0.016)) * cao / sr;
+    const dam = softClip(Math.sin(phaDam) * atk * Math.exp(-t / 0.034), 2.6, 0.12) * 0.62;
+
+    if ((i & 7) === 0) {
+      const fc = 420 + 1900 * Math.exp(-t / 0.09);
+      setBiquad(renL, fc, 0.7071); setBiquad(renR, fc * 0.94, 0.7071);
+      if ((i & 1023) === 0) cuonDich = 0.45 + rng() * 0.95;
+      cuon += (cuonDich - cuon) * 0.012;
+    }
+    const nen = stepBiquad(renHp, randGauss(rng)), env = (1 - Math.exp(-t / 0.009)) * Math.exp(-t / 0.105) * cuon * 0.95;
+    const giua = nut + hq + u + dam;
+    L[i] = giua + stepBiquad(renL, nen + randGauss(rng) * 0.6) * env;
+    R[i] = giua + stepBiquad(renR, nen + randGauss(rng) * 0.6) * env;
+  }
+  return finalizeStereo(L, R, sr, 0.95, 60);
+}
+
+function synthLua(v, sr) {
+  const cao = v ? 0.92 : 1.04;
+  const len = Math.round(0.56 * sr), L = new Float32Array(len), R = new Float32Array(len);
+  const rng = mulberry32(makeSeed(919, v + 1, 55));
+  const phutL = createBiquad('bandpass', sr, 500, 0.75), phutR = createBiquad('bandpass', sr, 500, 0.75), xiHp = createBiquad('highpass', sr, 2100, 0.7071);
+  let phaDam = 0, liem = 1, liemDich = 1;
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    if ((i & 7) === 0) {
+      const fc = (420 + 1650 * Math.min(1, t / 0.055) * Math.exp(-Math.max(0, t - 0.055) / 0.16)) * cao;
+      setBiquad(phutL, fc, 0.75); setBiquad(phutR, fc * 1.06, 0.75);
+      if ((i & 511) === 0) liemDich = 0.5 + rng() * 0.9; // lua liem phan phat
+      liem += (liemDich - liem) * 0.03;
+    }
+    const env = Math.min(1, t / 0.011) * (0.72 * Math.exp(-t / 0.10) + 0.28 * Math.exp(-t / 0.24)) * liem;
+    const nen = randGauss(rng), l = softClip(stepBiquad(phutL, nen + randGauss(rng) * 0.5) * env * 3.6, 1.7, 0.08), r = softClip(stepBiquad(phutR, nen + randGauss(rng) * 0.5) * env * 3.6, 1.7, 0.08);
+    phaDam += TWO_PI * (62 + 330 * Math.exp(-t / 0.03)) * cao / sr;
+    const dam = softClip(Math.sin(phaDam) * Math.min(1, t / 0.001) * Math.exp(-t / 0.075), 2.8, 0.15) * 0.6;
+    const xi = stepBiquad(xiHp, randGauss(rng)) * Math.min(1, t / 0.006) * Math.exp(-t / 0.05) * 0.2;
+    L[i] = l + dam + xi; R[i] = r + dam + xi;
+  }
+  return finalizeStereo(L, R, sr, 0.95, 120);
+}
+
+/** Tieng canh lap vong 1 giay, dau cuoi noi lien nhau. canh: sau nhip vo phanh phach. ong: re re */
+function synthCanh(kieu, sr) {
+  const len = sr, L = new Float32Array(len), R = new Float32Array(len), rng = mulberry32(makeSeed(727, kieu === 'ong' ? 2 : 1, 31));
+  const loc = createBiquad('bandpass', sr, 760, 0.8), vai = createBiquad('highpass', sr, 260, 0.7071), tran = createBiquad('lowpass', sr, 2100, 0.7071);
+  let dinh = 0;
+  for (let vong = 0; vong < 2; vong++) { // vong dau chi de bo loc chay on dinh, vong sau moi ghi
+    for (let i = 0; i < len; i++) {
+      const t = i / sr; let v;
+      if (kieu === 'ong') {
+        const f = t * 176 % 1, h = t * 178 % 1;
+        v = stepBiquad(tran, stepBiquad(vai, softClip((f * 2 - 1) + (h * 2 - 1) * 0.7, 1.6))) * (0.8 + 0.2 * Math.sin(TWO_PI * 11 * t));
+      } else {
+        const u = t * 6 % 1, vo = Math.min(1, u / 0.16) * Math.exp(-Math.max(0, u - 0.16) / 0.17) * (1 - u) ** 0.5;
+        if ((i & 7) === 0) setBiquad(loc, 1250 - 700 * u, 0.8);
+        v = stepBiquad(loc, randGauss(rng)) * vo * 2 + Math.sin(TWO_PI * 210 * t) * vo * vo * 0.35;
+      }
+      if (vong) { L[i] = R[i] = v; dinh = Math.max(dinh, Math.abs(v)); }
+    }
+  }
+  for (let i = 0; i < len; i++) L[i] = R[i] = L[i] / dinh * 0.9;
+  return { L, R };
+}
+
+// ============================================================================
 // 3. TONG HOP 6 NHIP CO KHI THAY BANG DAN & HET DAN (KHONG NGAN CHUONG)
 // ============================================================================
 
@@ -1772,6 +1879,9 @@ const VIEC = [
   ['cam', () => synthCue('cam', SYNTH_SR)],
   ...[1, 2, 3, 4].map((i) => ['shot' + i, () => synthShot(i, SYNTH_SR)]),
   ...CUE_NAMES.filter((n) => n !== 'cam').map((n) => [n, () => synthCue(n, SYNTH_SR)]),
+  ...[0, 1, 2, 3].map((i) => ['set' + i, () => synthSet(i, SYNTH_SR)]),
+  ...[0, 1].map((i) => ['lua' + i, () => synthLua(i, SYNTH_SR)]),
+  ...['canh', 'ong'].map((k) => ['vay-' + k, () => synthCanh(k, SYNTH_SR)]),
   ['no', () => synthExplosion(SYNTH_SR)],
   ['dragonRoar', () => synthDragonRoar(SYNTH_SR)],
   ['dragonCharge', () => synthDragonCharge(SYNTH_SR)],
@@ -2052,25 +2162,33 @@ export function createAudio() {
   }
 
   // Moi khau mot giong: cao do, am luong, va tieng tram them duoi cung
-  const QUAI_NOTE = { bo: 260, nhen: 210, coc: 180, rua: 120 };
+  const QUAI_NOTE = { doi: 260, ong: 230, rongcon: 180, bocanh: 120 };
   const GIONG = { truong: [1, 1, 0], hoacai: [0.74, 1, 0.5], may: [1.22, 0.72, 0], phao: [0.56, 1, 0.8] };
   /** Chuong cua hai canh tay: set la tieng phong dien lep bep kem am day, lua la tieng phut lua phu len roi thut. Khong dung am huyt kieu laser */
+  /** Tia set, cau lua: chon ngau nhien mot ban da tinh san, khong lap lai ban vua phat */
+  const BAN_CHUONG = { set: 4, lua: 2 }, TO_CHUONG = { set: 0.7, lua: 0.36 };
+  let chuongTruoc = -1;
   function playChuong(sung) {
-    const r = 0.92 + Math.random() * 0.16;
-    if (sung === 'set') {
-      playNoise(masterGain, 6200 * r, 2300 * r, 0.9, 0.05, 0.55);
-      playNoise(masterGain, 3100 * r, 5200 * r, 2.4, 0.035, 0.34, 0.03 + Math.random() * 0.02);
-      playTone(masterGain, 'sawtooth', 118 * r, 74 * r, 0.09, 0.15, 0, 900);
-      playTone(masterGain, 'sine', 92, 44, 0.1, 0.3, 0, 0);
-    } else {
-      playNoise(masterGain, 260 * r, 1500 * r, 0.7, 0.24, 0.6);
-      playNoise(masterGain, 1900 * r, 520 * r, 0.8, 0.16, 0.26, 0.02);
-      playTone(masterGain, 'sine', 150 * r, 42, 0.24, 0.6, 0, 0);
+    const n = BAN_CHUONG[sung]; let i = Math.floor(Math.random() * n); if (i === chuongTruoc) i = (i + 1) % n; chuongTruoc = i;
+    return playBuffer(ensureCueBuffer(sung + i), gunBusIn, { rate: 0.95 + Math.random() * 0.1, gain: TO_CHUONG[sung] * (0.94 + Math.random() * 0.12) });
+  }
+
+  /** Ban lien thanh chong qua 3 phat thi giam nhe duoi cu de khong u hay vo */
+  function xepPhat(phat) {
+    const now = ctx.currentTime;
+    while (activeShotGains.length > 0 && now - activeShotGains[0].t0 > 0.55) activeShotGains.shift();
+    if (activeShotGains.length >= 3) {
+      const oldest = activeShotGains.shift();
+      try {
+        oldest.gain.gain.setTargetAtTime(oldest.gain.gain.value * 0.45, now, 0.025);
+      } catch (_) {}
     }
+    const voice = phat();
+    if (voice) activeShotGains.push(voice);
   }
 
   function playShot(sung = 'truong') {
-    if (sung === 'set' || sung === 'lua') return playChuong(sung);
+    if (sung in BAN_CHUONG) return xepPhat(() => playChuong(sung));
     const [cao, to, tram] = GIONG[sung] ?? GIONG.truong;
     // Chon bien the da tinh san, tranh lap lai lien tiep
     const ready = [];
@@ -2092,26 +2210,13 @@ export function createAudio() {
     const gain = dbToLin((Math.random() * 2 - 1) * 0.8) * to;
     if (tram) playTone(masterGain, 'sine', 120, 38, 0.26, tram * 0.5, 0, 0);
 
-    // Giam nhe duoi cu neu ban lien thanh chong > 3 phat de khong u hay vo
-    const now = ctx.currentTime;
-    while (activeShotGains.length > 0 && now - activeShotGains[0].t0 > 0.55) {
-      activeShotGains.shift();
-    }
-    if (activeShotGains.length >= 3) {
-      const oldest = activeShotGains.shift();
-      try {
-        oldest.gain.gain.setTargetAtTime(oldest.gain.gain.value * 0.45, now, 0.025);
-      } catch (_) {}
-    }
-
-    const voice = playBuffer(ensureShotBuffer(chosen), gunBusIn, {
+    xepPhat(() => playBuffer(ensureShotBuffer(chosen), gunBusIn, {
       rate,
       gain,
       filterHz: fltCenter,
       filterType: 'peaking',
       filterGainDb: fltDb,
-    });
-    if (voice) activeShotGains.push(voice);
+    }));
   }
 
   function playTone(out, type, f0, f1, dur, gainPeak, delay = 0, lowpassHz = 2600) {
@@ -2163,6 +2268,29 @@ export function createAudio() {
     flt.connect(g);
     g.connect(out);
     src.start(t0, Math.random() * Math.max(0, 0.94 - dur), dur + 0.02);
+  }
+
+  // Tieng canh cua con quai gan nhat: hai vong lap chay san, chi doi to nho, trai phai va cao do
+  const NHIP_CANH = { doi: 1.3, rongcon: 0.78, bocanh: 0.62, ong: 1 };
+  let canh = null, canhLuc = 0;
+  /** loai: ma quai hoac null (im). xa: met. pan: -1 trai, 1 phai. roi: met/giay, am la dang lao toi */
+  function vayCanh(loai, xa = 0, pan = 0, roi = 0) {
+    if (!ctx || ctx.state !== 'running' || (!canh && !loai)) return;
+    const now = ctx.currentTime;
+    if (canh && now - canhLuc < 0.045) return;
+    canhLuc = now;
+    if (!canh) {
+      const lech = ctx.createStereoPanner?.() ?? null, ra = lech ?? masterGain;
+      if (lech) lech.connect(masterGain);
+      const nguon = (ten) => { const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = ensureCueBuffer(ten); src.loop = true; g.gain.value = 0; src.connect(g); g.connect(ra); src.start(now, Math.random()); return { src, g: g.gain }; };
+      canh = { lech, canh: nguon('vay-canh'), ong: nguon('vay-ong') };
+    }
+    const to = loai ? Math.max(0, 1 - Math.max(0, xa - 1) / 6.5) ** 2 : 0, la = loai === 'ong' ? 'ong' : 'canh';
+    canh.canh.g.setTargetAtTime(la === 'canh' ? to * 0.75 : 0, now, 0.05);
+    canh.ong.g.setTargetAtTime(la === 'ong' ? to * 0.34 : 0, now, 0.05);
+    if (!loai) return;
+    canh[la].src.playbackRate.setTargetAtTime(NHIP_CANH[loai] * (1 - clamp(roi / 45, -0.2, 0.2)), now, 0.06);
+    if (canh.lech) canh.lech.pan.setTargetAtTime(clamp(pan, -1, 1), now, 0.04);
   }
 
   function handleEvent(ev, pan = 0) {
@@ -2238,9 +2366,10 @@ export function createAudio() {
       }
 
       case 'quaiCan': {
-        // Quai lay da: tieng rit nho vong len, du bao de quay sang ban
-        playTone(out, 'triangle', 300, 620, 0.24, 0.13, 0, 1800);
-        playTone(out, 'square', 90, 130, 0.22, 0.05, 0.02, 700);
+        // Quai lay da: rit len bao truoc, roi tieng canh xe gio dung luc bo nhao (sau 0,4 giay)
+        playTone(out, 'triangle', 520, 1150, 0.3, 0.16, 0, 3000);
+        playTone(out, 'sawtooth', 260, 540, 0.28, 0.06, 0.02, 1800);
+        playNoise(out, 600, 2100, 0.9, 0.5, 0.42, 0.4);
         break;
       }
 
@@ -2401,6 +2530,7 @@ export function createAudio() {
   const api = {
     unlock,
     handleEvent,
+    vayCanh,
     setMuted,
     get muted() {
       return isMuted;

@@ -228,8 +228,8 @@ export function createFXManager(scene, kit) {
     banLua(x, y, z, trum ? 48 : Math.round(20 * k), 6.4 * Math.sqrt(k), mau, 1.35); vangManh(x, y, z, trum ? 20 : Math.round(8 * k), 4.6 * Math.sqrt(k), k);
     if (trum) for (const [i, h] of hen.entries()) { h.con = 0.16 + i * 0.17; h.x = x + ngau(-0.9, 0.9); h.y = y + ngau(-0.6, 0.6); h.z = z + ngau(-0.5, 0.5); }
   }
-  const MAU_QUAI = { bo: '#ff5a3c', nhen: '#b478ff', coc: '#6df08a', rua: '#ffae42' };
-  function spawnQuaiNo(x, y, z, loai) { const mau = MAU_QUAI[loai], k = (loai === 'rua' ? 1.4 : 1) * Math.min(1, 0.35 + Math.hypot(x, y, z) / 14); chopNo(x, y, z, 1.1 * k, 0.18, mau); vongXung(x, y, z, 1.7 * k, 0.3, mau); banLua(x, y, z, 10, 4.4 * k, mau, 0.9 * k); }
+  const MAU_QUAI = { doi: '#b478ff', ong: '#ffd23c', rongcon: '#4fe8c4', bocanh: '#ff9a3c' };
+  function spawnQuaiNo(x, y, z, loai) { const mau = MAU_QUAI[loai], k = (loai === 'bocanh' ? 1.4 : 1) * Math.min(1, 0.35 + Math.hypot(x, y, z) / 14); chopNo(x, y, z, 1.1 * k, 0.18, mau); vongXung(x, y, z, 1.7 * k, 0.3, mau); banLua(x, y, z, 10, 4.4 * k, mau, 0.9 * k); }
   /** Dai bac no: vong lua lan rong dung bang tam sat thuong */
   function spawnNo(x, y, z, tam = 2) { chopNo(x, y, z, tam * 1.9, 0.3, '#ff9a3a'); vongXung(x, y, z, tam * 2, 0.4, '#ffd9a0'); banLua(x, y, z, 26, 8, '#ff9a3a', 1.4); vangManh(x, y, z, 10, 5, 1.2); }
   /** Tia set trung: chop xanh o con trung va o tung con bi giat lan */

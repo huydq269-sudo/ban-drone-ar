@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { QUAI, SAN, laQuai } from '../core/game.js';
 
 const LIVE=16, DEAD=12, MAX=LIVE+DEAD;
-const names=['bo','nhen','coc','rua'];
+const names=['doi','ong','rongcon','bocanh'];
 const rate=[19,15,8,7];
 const atlasURL=new URL('../../assets/quai-may.webp',import.meta.url);
 const atlas=typeof Image==='undefined'?null:await new THREE.TextureLoader().loadAsync(atlasURL.href).catch(drawSpare);

@@ -2,6 +2,7 @@ import { Vector3, Quaternion } from 'three';
 import { createGame, hasTarget, laQuai, SUNG, TAY_BE, khoCua } from './core/game.js';
 import { createOrientation } from './core/orientation.js';
 import { createCamera } from './core/camera.js';
+import { createSangPhong } from './core/sang-phong.js';
 import { createView } from './view/view.js';
 import { createAudio } from './audio.js';
 import { createUI } from './ui.js';
@@ -15,6 +16,7 @@ let game = mot;
 let { state } = game;
 const orientation = createOrientation();
 const cameraFeed = createCamera(document.getElementById('cam'));
+const sangPhong = createSangPhong(document.getElementById('cam'));
 const BEST_KEY = 'ban-drone-ar.best';
 const BEST_DOI = 'ban-drone-ar.best-doi';
 const CHAM_KHI_CHON = 0.12; // tran chay cham con chung nay trong luc bang chon sung dang mo
@@ -118,6 +120,20 @@ function boot() {
     relative.set(ev.x, ev.y, ev.z).applyQuaternion(inverse);
     const length = relative.length();
     return length ? Math.max(-1, Math.min(1, relative.x / length)) : 0;
+  }
+
+  /** Tieng vo canh cua con quai gan nhat: trai phai theo huong, to nho theo khoang cach, cao thap theo luc no lao toi hay bay xa */
+  function tiengCanh() {
+    let gan = null, xa = 8;
+    if (state.phase === 'playing' && !state.dau) {
+      for (const d of state.drones) {
+        if (d.dead || !laQuai(d.type)) continue;
+        const cach = Math.hypot(d.x, d.y, d.z);
+        if (cach < xa) { xa = cach; gan = d; }
+      }
+    }
+    if (gan) audio.vayCanh(gan.type, xa, eventPan(gan), (gan.x * gan.vx + gan.y * gan.vy + gan.z * gan.vz) / xa);
+    else audio.vayCanh(null);
   }
 
   function vibrate(ms) {
@@ -443,6 +459,8 @@ function boot() {
     } else if (state.phase === 'over') {
       deliverEvents(); // may khach nhan tin het tran qua mang, ngoai game.step
     }
+    tiengCanh();
+    if (state.phase === 'playing' && !state.dau) view.datSang(sangPhong.khung(dt));
     dau.khung(state, direction, dt);
     ui.update(state, aimInfo);
     doi.hud(state);

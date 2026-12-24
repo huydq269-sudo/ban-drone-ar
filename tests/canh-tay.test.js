@@ -15,20 +15,20 @@ test('vao tran cam dung khau duoc giao, ten la thi giu khau dang co', () => {
   g.start({ sung: 'constructor' }); assert.equal(g.state.sung, 'lua'); g.start(); assert.equal(g.state.sung, 'lua');
 });
 test('tia set giat sang dung ba con gan nhat, con thu tu va con xa khong sao', () => {
-  const chinh = con('rua', 0, 0, -6), gan1 = con('rua', 1, 0, -6), gan2 = con('rua', -1.6, 0, -6), ba = con('rua', 2.2, 0, -6), tu = con('rua', -2.6, 0, -6), xa = con('rua', 5, 0, -6), ds = [chinh, gan1, gan2, ba, tu, xa], g = moi('set', ds);
+  const chinh = con('bocanh', 0, 0, -6), gan1 = con('bocanh', 1, 0, -6), gan2 = con('bocanh', -1.6, 0, -6), ba = con('bocanh', 2.2, 0, -6), tu = con('bocanh', -2.6, 0, -6), xa = con('bocanh', 5, 0, -6), ds = [chinh, gan1, gan2, ba, tu, xa], g = moi('set', ds);
   g.fire(TOI); const [shot] = loc(g.drainEvents(), 'shot'); assert.equal(shot.sung, 'set'); assert.deepEqual(shot.lan, [[1, 0, -6], [-1.6, 0, -6], [2.2, 0, -6]]);
   assert.deepEqual(ds.map((e) => e.maxHp - e.hp), [1, 1, 1, 1, 0, 0]); assert.equal(g.state.shots, 1); assert.equal(g.state.hits, 1);
 });
 test('doi chung: ban truot thi khong giat lan, sung truong khong giat lan', () => {
-  const a = con('rua', 1.5, 0, -6), g = moi('set', [a, con('rua', 2.5, 0, -6)]); g.fire(TOI); const [s] = loc(g.drainEvents(), 'shot'); assert.equal(s.hit, false); assert.equal(s.lan, undefined); assert.equal(a.hp, a.maxHp);
-  const b = con('rua', 1, 0, -6), h = moi('truong', [con('rua', 0, 0, -6), b]); h.fire(TOI); assert.equal(loc(h.drainEvents(), 'shot')[0].lan, undefined); assert.equal(b.hp, b.maxHp);
+  const a = con('bocanh', 1.5, 0, -6), g = moi('set', [a, con('bocanh', 2.5, 0, -6)]); g.fire(TOI); const [s] = loc(g.drainEvents(), 'shot'); assert.equal(s.hit, false); assert.equal(s.lan, undefined); assert.equal(a.hp, a.maxHp);
+  const b = con('bocanh', 1, 0, -6), h = moi('truong', [con('bocanh', 0, 0, -6), b]); h.fire(TOI); assert.equal(loc(h.drainEvents(), 'shot')[0].lan, undefined); assert.equal(b.hp, b.maxHp);
 });
 test('tia set giat duoc dan dich o gan, khong bao gio giat sang rong', () => {
-  const g = moi('set', [con('rua', 0, 0, -6), { ...con('rua', 6, 0, -6, 300), radius: 5, type: 'dragon', facing: 0, nghieng: 0, phase: 1, stagger: 0, wings: { L: 1, R: 1 } }], [dan(0.8, 0.5, -6)]); g.fire(TOI);
+  const g = moi('set', [con('bocanh', 0, 0, -6), { ...con('bocanh', 6, 0, -6, 300), radius: 5, type: 'dragon', facing: 0, nghieng: 0, phase: 1, stagger: 0, wings: { L: 1, R: 1 } }], [dan(0.8, 0.5, -6)]); g.fire(TOI);
   assert.equal(g.state.bolts.length, 0); assert.equal(g.state.drones.find((d) => d.type === 'dragon').hp, 300);
 });
 test('cau lua no trong 2,4 met, dai bac van 2 met', () => {
-  for (const [sung, trung] of [['lua', 1], ['phao', 0]]) { const canh = con('rua', 2.7, 0, -6), xa = con('rua', 3.6, 0, -6), g = moi(sung, [con('rua', 0, 0, -6), canh, xa]); g.fire(TOI); const [no] = loc(g.drainEvents(), 'no'); assert.equal(no.tam, sung === 'lua' ? 2.4 : 2); assert.equal(no.sung, sung === 'lua' ? 'lua' : undefined); assert.equal(canh.hp < canh.maxHp ? 1 : 0, trung, sung); assert.equal(xa.hp, xa.maxHp); }
+  for (const [sung, trung] of [['lua', 1], ['phao', 0]]) { const canh = con('bocanh', 2.7, 0, -6), xa = con('bocanh', 3.6, 0, -6), g = moi(sung, [con('bocanh', 0, 0, -6), canh, xa]); g.fire(TOI); const [no] = loc(g.drainEvents(), 'no'); assert.equal(no.tam, sung === 'lua' ? 2.4 : 2); assert.equal(no.sung, sung === 'lua' ? 'lua' : undefined); assert.equal(canh.hp < canh.maxHp ? 1 : 0, trung, sung); assert.equal(xa.hp, xa.maxHp); }
 });
 test('ngung ban thi nang luong tu day lai, dang ban thi khong; sung thuong khong tu day', () => {
   for (const sung of ['set', 'lua', 'may']) {
@@ -43,7 +43,7 @@ test('can sach nang luong thi nap mot hoi roi day', () => {
 test('hai may: khach thay tia giat ngay, chu tru mau dung con do, chu biet khach cam canh tay nao', () => {
   const g = createGame({ rng: () => 0.5 }), sangKhach = [], sangChu = [], chu = createHostGame(g, (m) => sangKhach.push(JSON.parse(JSON.stringify(m)))), khach = createGuestGame((m) => sangChu.push(JSON.parse(JSON.stringify(m)))); let lau = 0;
   const dat = () => [[a, 0], [b, 1.2]].forEach(([d, x]) => Object.assign(d, { x, y: 0, z: -6 })); // giu hai con dung yen o ca hai may
-  const dua = () => { dat(); for (const m of sangKhach.splice(0)) { if (m.t === 'k') m.r.forEach((d) => { d[2] = d[0] === a.id ? 0 : d[0] === b.id ? 1.2 : 20; d[3] = 0; d[4] = -6; }); /* quai dat moi ra thi de that xa */ if (m.t !== 'batDau') khach.nhan(m); } for (const m of sangChu.splice(0)) chu.nhan(m); };
+  const dua = () => { dat(); for (const m of sangKhach.splice(0)) { if (m.t === 'k') m.r.forEach((d) => { d[2] = d[0] === a.id ? 0 : d[0] === b.id ? 1.2 : 20; d[3] = 0; d[4] = -6; }); /* quai moi ra thi de that xa */ if (m.t !== 'batDau') khach.nhan(m); } for (const m of sangChu.splice(0)) chu.nhan(m); };
   chu.start({ wave: 1, sung: 'lua' }); khach.start({ wave: 1, sung: 'set' }); g.state.drones.length = 2; const [a, b] = g.state.drones; a.hp = a.maxHp = b.hp = b.maxHp = 50;
   const chay = (s) => { for (let i = 0; i < s * 60; i++) { g.state.hp = 100; g.state.ban.hp = 100; g.state.ban.guc = 0; chu.step(1 / 60); chu.drainEvents(); dua(); khach.step(1 / 60); lau++; } };
   chay(0.8); assert.equal(chu.state.ban.sung, 'set'); assert.equal(khach.state.ban.sung, 'lua'); const truoc = b.hp; khach.drainEvents(); khach.fire(TOI); const [s] = loc(khach.drainEvents(), 'shot'); assert.equal(s.sung, 'set'); assert.equal(s.lan.length, 1); assert.ok(Math.abs(s.lan[0][0] - 1.2) < 0.2);

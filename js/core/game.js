@@ -31,24 +31,27 @@ export const khoCua = (be) => [TAY_BE[be] ?? TAY_BE.xanh, ...KHO_SUNG.filter((k)
 export const SUNG_DAU = 'may';
 export const KHO_SUNG = Object.freeze(Object.keys(SUNG));
 
-/** Quai nho duoi dat. toc: met/giay. bo: chay thang, nhen: luon cheo, coc: nhay, rua: cham ma trau */
+/** Quai co canh, bay luon quanh nguoi choi. toc: met/giay luc bay toi. doi: chao lien tuc, ong: dung yen roi vut, rongcon: vong so 8 rong, bocanh: cham ma trau */
 export const QUAI = Object.freeze({
-  bo: { hp: 1, radius: 0.22, toc: 1.5, damage: 2, points: 50 },
-  nhen: { hp: 2, radius: 0.28, toc: 1.7, damage: 3, points: 80 },
-  coc: { hp: 2, radius: 0.3, toc: 1.7, damage: 3, points: 100 },
-  rua: { hp: 6, radius: 0.42, toc: 0.8, damage: 5, points: 220 },
+  doi: { hp: 1, radius: 0.24, toc: 2.2, damage: 2, points: 50 },
+  ong: { hp: 2, radius: 0.26, toc: 2, damage: 3, points: 80 },
+  rongcon: { hp: 2, radius: 0.32, toc: 1.9, damage: 3, points: 100 },
+  bocanh: { hp: 6, radius: 0.44, toc: 1.1, damage: 5, points: 220 },
 });
 export const laQuai = (type) => Object.hasOwn(QUAI, type);
 export const coSung = (ten) => typeof ten === 'string' && Object.hasOwn(SUNG, ten);
-const CAN = 3;               // toi gan muc nay thi lay da roi can
+const CAN = 1.5;             // bo nhao toi cach mat nguoi choi nay met thi can
+const GIAY_CAN = 1.1;        // mot cu bo nhao: LAY_DA phan dau lui ra ngoc len, con lai lao vao
+const LAY_DA = 0.42;
+const VE_CHO = 3.2;          // can xong vot qua vai nguoi choi, vong ra sau lung roi ve cho luon trong nay giay
 const NGHI_CAN = 2.4;        // giay giua hai cu can cua ca bay
-const HOI_HA_QUAI = 3;       // ha mot quai dat hoi lai chung nay mau
+const HOI_HA_QUAI = 3;       // ha mot con quai hoi lai chung nay mau
 
-/** bay: drone tren troi. dat: tong so quai dat, cungLuc: nhieu nhat bao nhieu con mot luc, nhip: giay giua hai con, goc: do lech trai phai */
+/** bay: drone. quai: tong so quai co canh, cungLuc: nhieu nhat bao nhieu con mot luc, nhip: giay giua hai con, goc: do lech trai phai, cao: khoang do cao so voi mat (ban rong thi bay thap cho khoi che rong) */
 const BAN = {
-  1: { bay: ['scout', 'scout', 'scout'], dat: 18, cungLuc: 4, nhip: 1.3, goc: 34, loai: ['bo', 'bo', 'coc', 'bo'] },
-  2: { bay: ['scout', 'gunner', 'scout', 'tank'], dat: 28, cungLuc: 6, nhip: 1.1, goc: 55, loai: ['bo', 'nhen', 'bo', 'coc', 'bo', 'nhen', 'rua'] },
-  3: { bay: [], dat: Infinity, cungLuc: 3, nhip: 2.4, goc: 42, loai: ['bo', 'coc', 'bo', 'nhen'] },
+  1: { bay: ['scout', 'scout', 'scout'], quai: 18, cungLuc: 4, nhip: 1.3, goc: 34, cao: [0, 1.5], loai: ['doi', 'doi', 'rongcon', 'doi'] },
+  2: { bay: ['scout', 'gunner', 'scout', 'tank'], quai: 28, cungLuc: 6, nhip: 1.1, goc: 50, cao: [-0.1, 1.8], loai: ['doi', 'ong', 'doi', 'rongcon', 'doi', 'ong', 'bocanh'] },
+  3: { bay: [], quai: Infinity, cungLuc: 3, nhip: 2.4, goc: 42, cao: [-0.45, 0.35], loai: ['doi', 'rongcon', 'doi', 'ong'] },
 };
 
 const TYPES = {
@@ -187,7 +190,7 @@ function removeDead(list) {
   list.length = next;
 }
 
-/** coQuai false: tran khong co quai dat, de do rieng tran rong va drone */
+/** coQuai false: tran khong co quai, de do rieng tran rong va drone */
 export function createGame({ rng = Math.random, coQuai = true } = {}) {
   const state = {
     phase: 'menu', hp: MAX_HP, maxHp: MAX_HP, ammo: SUNG[SUNG_DAU].bang, magSize: SUNG[SUNG_DAU].bang,
@@ -202,7 +205,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
   let finale = 0;
   let luotNham = 0;
   let theFire = 0;
-  let datCon = 0, datCho = 0, datThu = 0, datNghi = 0; // quai dat: con phai tha, cho tha, con thu may, nghi giua hai lan can
+  let quaiCon = 0, quaiCho = 0, quaiThu = 0, quaiNghi = 0; // quai co canh: con phai tha, cho tha, con thu may, nghi giua hai lan can
   const movement = new WeakMap();
   const projectiles = new WeakMap();
 
@@ -246,55 +249,103 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
   }
 
   function spawnQuai() {
-    const ban = BAN[state.wave], type = ban.loai[datThu++ % ban.loai.length], stats = QUAI[type];
-    const yaw = (rng() * 2 - 1) * ban.goc * DEG, xa = 9 + rng() * 3;
+    const ban = BAN[state.wave], type = ban.loai[quaiThu++ % ban.loai.length], stats = QUAI[type];
+    const goc = ban.goc * DEG, yaw = (rng() * 2 - 1) * goc, xa = 10 + rng() * 2.5;
     const quai = {
-      id: nextId++, type, x: xa * Math.sin(yaw), y: SAN + stats.radius, z: -xa * Math.cos(yaw), vx: 0, vy: 0, vz: 0,
+      id: nextId++, type, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
       radius: stats.radius, hp: stats.hp, maxHp: stats.hp, charging: 0, flash: 0, dead: false,
     };
-    movement.set(quai, { yaw, xa, phase: rng() * 6.2832, huong: rng() < 0.5 ? -1 : 1, lui: 0, dai: 0 });
+    const m = {
+      yaw, goc, xa, cao: tron(ban.cao[0], ban.cao[1], rng()), tam: 4.2 + rng() * 1.8, phase: rng() * 6.2832, huong: rng() < 0.5 ? -1 : 1,
+      vong: rng() < 0.5 ? -1 : 1, dai: 0, ve: 0, vut: 0, ox: 0, oy: 0, dx: 0, dy: 0, tuYaw: 0, tuY: 0, tuXa: 0,
+    };
+    movement.set(quai, m);
+    choLuon(quai, m, 0);
+    datQuai(quai, cho.yaw, cho.y, cho.xa);
     state.drones.push(quai);
-    datCon--;
+    quaiCon--;
     eventAt('quaiLen', quai, { droneType: type });
   }
 
-  /** Quai dat: chay toi, lay da 0,65 giay, can mot cai roi nhay lui. Ca bay chi mot con duoc can moi giay. */
+  function datQuai(d, yaw, y, xa) {
+    d.x = xa * Math.sin(yaw);
+    d.y = y;
+    d.z = -xa * Math.cos(yaw);
+  }
+
+  /** Dap roi luon nhu chim: phan dau nhip vo canh leo len, phan sau dang canh truot xuong. Tra ve 0..1 */
+  function dapLuon(t, nhip) {
+    const u = t / nhip % 1, k = u < 0.38 ? u / 0.38 : 1 - (u - 0.38) / 0.62;
+    return k * k * (3 - 2 * k) + (u < 0.38 ? 0.05 * Math.sin(k * 6 * Math.PI) * Math.sin(k * Math.PI) : 0);
+  }
+
+  const cho = { yaw: 0, y: 0, xa: 0 };
+  /** Cho con quai dang luon toi: bay tu xa lai gan roi quanh quan o khoang cach rieng cua no. Moi loai mot kieu luon. */
+  function choLuon(d, m, dt) {
+    const gan = m.xa - m.tam, t = m.dai += dt, p = m.phase;
+    m.xa -= Math.min(QUAI[d.type].toc * (1 + (state.wave - 1) * 0.08), gan * 1.4 + 0.15) * dt * (gan > 0 ? 1 : 0);
+    m.yaw += m.huong * 0.06 * dt;
+    if (Math.abs(m.yaw) > m.goc) m.huong = -Math.sign(m.yaw);
+    let ngang, doc;
+    if (d.type === 'doi') {
+      ngang = 0.17 * Math.sin(1.6 * t + p) + 0.03 * Math.sin(4.7 * t + 2 * p);
+      doc = 0.62 * dapLuon(t + p, 1.35) - 0.31;
+    } else if (d.type === 'ong') {
+      if ((m.vut -= dt) <= 0) {
+        m.vut = 1.1 + rng() * 0.8;
+        m.dx = (rng() * 2 - 1) * 0.24;
+        m.dy = (rng() * 2 - 1) * 0.5;
+      }
+      const k = 1 - Math.exp(-4 * dt);
+      m.ox += (m.dx - m.ox) * k;
+      m.oy += (m.dy - m.oy) * k;
+      ngang = m.ox * Math.min(1, 6 / m.xa);
+      doc = m.oy + 0.05 * Math.sin(3.1 * t + p);
+    } else if (d.type === 'rongcon') {
+      ngang = 0.25 * Math.sin(0.95 * t + p);
+      doc = 0.85 * dapLuon(t + p, 2.9) - 0.42;
+    } else {
+      ngang = 0.1 * Math.sin(0.6 * t + p);
+      doc = 0.16 * Math.sin(1.25 * t + p);
+    }
+    cho.yaw = m.yaw + ngang;
+    cho.xa = m.xa + 0.3 * Math.sin(0.8 * t + p);
+    cho.y = Math.max(-0.6, Math.min(2.6, m.cao + doc + Math.max(0, gan) * 0.1));
+  }
+
+  /** Quai co canh: luon lo, den luot thi ngoc len khung lai lay da, bo nhao vong cung vao can, vot qua vai ra sau lung roi vong ve cho. Ca bay chi mot con duoc can moi luot. */
   function tickQuai(d, m, dt, dangCan) {
     const stats = QUAI[d.type], oldX = d.x, oldY = d.y, oldZ = d.z;
-    let nhay = 0;
     if (d.charging > 0) {
-      d.charging += dt / 0.65;
+      d.charging = Math.min(1, d.charging + dt / GIAY_CAN);
+      const lay = Math.min(1, d.charging / LAY_DA), lao = Math.max(0, (d.charging - LAY_DA) / (1 - LAY_DA)) ** 1.5, em = lay * lay * (3 - 2 * lay);
+      datQuai(d, m.tuYaw - m.vong * 0.3 * Math.sin(Math.PI * lao), tron(m.tuY + 0.5 * em, -0.05, lao), tron(m.tuXa + 0.7 * em, CAN, lao));
       if (d.charging >= 1) {
         d.charging = 0;
-        m.lui = 0.55;
-        datNghi = NGHI_CAN;
+        m.ve = VE_CHO;
+        m.tuY = d.y;
+        m.tuXa = CAN;
+        quaiNghi = NGHI_CAN;
         const nham = chonNguoi();
         matMau(nham ? state.ban : state, { damage: stats.damage, x: d.x, y: d.y, z: d.z });
       }
-    } else if (m.lui > 0) {
-      m.lui = Math.max(0, m.lui - dt);
-      m.xa += 5.5 * dt;
-      nhay = Math.sin(m.lui / 0.55 * Math.PI) * 0.45;
     } else {
-      m.dai += dt;
-      let toc = stats.toc * (1 + (state.wave - 1) * 0.08);
-      if (d.type === 'coc') {
-        const u = (m.dai + m.phase) % 0.95 / 0.95; // 60% dau nhip la bay, con lai ngoi thu
-        nhay = u < 0.6 ? Math.sin(u / 0.6 * Math.PI) * 0.75 : 0;
-        toc = u < 0.6 ? toc / 0.6 : 0;
-      } else if (d.type === 'nhen') m.yaw += Math.cos(m.dai * 2.6 + m.phase) * 1.5 / Math.max(3, m.xa) * dt;
-      if (m.xa > CAN) m.xa = Math.max(CAN, m.xa - toc * dt);
-      else {
-        m.yaw += m.huong * 0.12 * dt;
-        if (!dangCan && datNghi <= 0) {
+      choLuon(d, m, dt);
+      if (m.ve > 0) {
+        m.ve = Math.max(0, m.ve - dt);
+        const u = 1 - m.ve / VE_CHO, em = u * u * (3 - 2 * u);
+        datQuai(d, tron(m.tuYaw, cho.yaw + m.vong * 2 * Math.PI, 1 - (1 - u) ** 1.7), tron(m.tuY, cho.y, em) + 0.7 * Math.sin(u * Math.PI), tron(m.tuXa, cho.xa, em) - 0.35 * Math.sin(Math.PI * Math.min(1, u / 0.35)));
+      } else {
+        datQuai(d, cho.yaw, cho.y, cho.xa);
+        if (!dangCan && quaiNghi <= 0 && m.xa - m.tam < 0.5) {
           d.charging = 1e-3;
+          m.tuYaw = cho.yaw;
+          m.tuY = cho.y;
+          m.tuXa = cho.xa;
           eventAt('quaiCan', d, { droneType: d.type });
         }
       }
     }
-    d.x = m.xa * Math.sin(m.yaw);
-    d.y = SAN + stats.radius + nhay;
-    d.z = -m.xa * Math.cos(m.yaw);
     d.vx = (d.x - oldX) / dt;
     d.vy = (d.y - oldY) / dt;
     d.vz = (d.z - oldZ) / dt;
@@ -304,10 +355,10 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     state.wave++;
     const wave = state.wave;
     const ban = BAN[wave];
-    datCon = !coQuai ? 0 : ban.dat === Infinity ? Infinity : dong(ban.dat);
-    datCho = 0.6;
-    datThu = 0;
-    datNghi = 1.5;
+    quaiCon = !coQuai ? 0 : ban.quai === Infinity ? Infinity : dong(ban.quai);
+    quaiCho = 0.6;
+    quaiThu = 0;
+    quaiNghi = 1.5;
     if (wave === BAN_CUOI) {
       spawnDrone('dragon', 0, 0, 11);
       escorts(1);
@@ -377,7 +428,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
   }
 
   function clearWave() {
-    if (state.drones.length || datCon > 0 || state.waveBreak || state.phase !== 'playing') return;
+    if (state.drones.length || quaiCon > 0 || state.waveBreak || state.phase !== 'playing') return;
     state.bolts.length = 0;
     for (const n of caHai()) if (n.guc) dungDay(n);
     hoi(18);
@@ -487,7 +538,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     eventAt('droneDown', hit, { droneType: hit.type, points, combo: n.combo, ...cua(n) });
     if (dragon) {
       state.drones.length = state.bolts.length = 0;
-      datCon = 0;
+      quaiCon = 0;
       finale = 2.6;
     }
   }
@@ -680,12 +731,12 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
       return;
     }
 
-    datNghi -= dt;
-    if (datCon > 0) {
-      datCho -= dt;
-      if (datCho <= 0 && soQuai() < dong(BAN[state.wave].cungLuc)) {
+    quaiNghi -= dt;
+    if (quaiCon > 0) {
+      quaiCho -= dt;
+      if (quaiCho <= 0 && soQuai() < dong(BAN[state.wave].cungLuc)) {
         spawnQuai();
-        datCho = BAN[state.wave].nhip * (0.7 + rng() * 0.6) / (state.ban ? 1.5 : 1);
+        quaiCho = BAN[state.wave].nhip * (0.7 + rng() * 0.6) / (state.ban ? 1.5 : 1);
       }
     }
 

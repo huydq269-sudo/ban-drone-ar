@@ -111,7 +111,7 @@ test('at most two drones charge at once, even with simultaneous cooldowns', () =
   assert.ok(chargeEvents > 2);
 });
 
-test('a simple aiming bot clears the ground monsters of waves 1 and 2 and meets the dragon', () => {
+test('a simple aiming bot clears the winged monsters of waves 1 and 2 and meets the dragon', () => {
   const game = newGame();
   const { history, maxChargers } = runBot(game, 3);
   assert.equal(game.state.wave, 3);
@@ -123,30 +123,36 @@ test('a simple aiming bot clears the ground monsters of waves 1 and 2 and meets 
   assert.ok(maxChargers <= 2);
 });
 
-test('ground monsters stay on the floor, run up and bite one at a time', () => {
+test('winged monsters hover around the player, never touch the floor, and dive in to bite one at a time', () => {
   const game = createGame({ rng: seeded() });
   game.start({ wave: 2 });
-  let bites = 0, most = 0, near = 0;
-  const seen = new Set();
+  let bites = 0, most = 0, nearest = 99, hovering = 0, sideways = 0, behind = 0;
+  const seen = new Set(), before = new Map();
   for (let i = 0; i < 1200 && game.state.phase === 'playing'; i++) {
     game.state.hp = 100;
-    if (i === 600) game.state.drones.splice(0); // don lop dau de con rua (thu bay trong hang) kip ra
+    if (i === 600) game.state.drones.splice(0); // don lop dau de con bocanh (thu bay trong hang) kip ra
     game.step(0.05);
-    const ground = game.state.drones.filter(e => laQuai(e.type));
-    most = Math.max(most, ground.length);
-    assert.ok(ground.filter(e => e.charging > 0).length <= 1);
-    for (const e of ground) {
+    const flying = game.state.drones.filter(e => laQuai(e.type));
+    most = Math.max(most, flying.length);
+    assert.ok(flying.filter(e => e.charging > 0).length <= 1);
+    for (const e of flying) {
       seen.add(e.type);
-      const above = e.y - SAN - QUAI[e.type].radius, away = Math.hypot(e.x, e.z);
-      assert.ok(above >= -1e-9 && above < 0.8, e.type + ' cao ' + above);
-      assert.ok(away > 2.5 && away < 12.1, e.type + ' xa ' + away);
-      if (away < 3) near++;
+      const away = Math.hypot(e.x, e.z), last = before.get(e.id);
+      assert.ok(e.y - e.radius > SAN + 0.1 && e.y < 3.5, e.type + ' cao ' + e.y);
+      assert.ok(away > 1.1 && away < 12.9, e.type + ' xa ' + away);
+      if (last) assert.ok(Math.hypot(e.x - last[0], e.y - last[1], e.z - last[2]) < 0.9, e.type + ' nhay coc'); // bay lien mach, khong nhay hinh
+      before.set(e.id, [e.x, e.y, e.z]);
+      nearest = Math.min(nearest, away);
+      if (e.z > 1.5) behind++; // vot qua vai roi vong sau lung
+      if (away > 3.8 && away < 6.4 && !e.charging) { hovering++; sideways += Math.hypot(e.vx, e.vy); }
     }
     bites += game.drainEvents().filter(ev => ev.type === 'quaiCan').length;
   }
   assert.equal(most, 6);
-  assert.deepEqual([...seen].sort(), ['bo', 'coc', 'nhen', 'rua']);
-  assert.ok(near > 50 && bites > 5, near + ' va ' + bites);
+  assert.deepEqual([...seen].sort(), ['bocanh', 'doi', 'ong', 'rongcon']);
+  assert.ok(nearest < 1.6 && bites > 5, nearest + ' va ' + bites);
+  assert.ok(behind > 40, 'sau lung ' + behind);
+  assert.ok(hovering > 1000 && sideways / hovering > 0.3, hovering + ' luon ' + sideways / hovering);
 });
 
 test('a wave is not cleared while monsters are still to come, and none appear when switched off', () => {
@@ -201,7 +207,7 @@ test('shotgun: one shot takes down a close group, the same group far away mostly
   const down = [3, 11].map(z => {
     const game = newGame();
     game.doiSung('hoacai');
-    game.state.drones.splice(0, 99, ...[-0.2, 0, 0.2].map(x => placed('bo', x * z / 3, -0.2, -z)));
+    game.state.drones.splice(0, 99, ...[-0.2, 0, 0.2].map(x => placed('doi', x * z / 3, -0.2, -z)));
     if (z === 11) game.state.drones.forEach((e, i) => { e.x = (i - 1) * 2.5; });
     game.drainEvents();
     game.fire({ x: 0, y: 0, z: -1 });
@@ -219,13 +225,13 @@ test('shotgun: one shot takes down a close group, the same group far away mostly
 test('cannon: the blast reaches 2 metres around the impact and no further', () => {
   const game = newGame();
   game.doiSung('phao');
-  game.state.drones.splice(0, 99, placed('rua', 0, 0, -6), placed('bo', 1.5, 0, -6), placed('nhen', -1.8, 0, -6), placed('bo', 3, 0, -6));
+  game.state.drones.splice(0, 99, placed('bocanh', 0, 0, -6), placed('doi', 1.5, 0, -6), placed('ong', -1.8, 0, -6), placed('doi', 3, 0, -6));
   game.state.bolts.push({ id: 999, x: 0.5, y: 0.5, z: -5, vx: 0, vy: 0, vz: 1, radius: 0.18, dead: false });
   game.drainEvents();
   game.fire({ x: 0, y: 0, z: -1 });
   const events = game.drainEvents();
   assert.equal(events.filter(ev => ev.type === 'no').length, 1);
-  assert.deepEqual(events.filter(ev => ev.type === 'droneDown').map(ev => ev.droneType).sort(), ['bo', 'nhen', 'rua']);
+  assert.deepEqual(events.filter(ev => ev.type === 'droneDown').map(ev => ev.droneType).sort(), ['bocanh', 'doi', 'ong']);
   assert.equal(game.state.bolts.length, 0);
   assert.deepEqual(game.state.drones.map(e => e.x), [3]);
   game.fire({ x: 0, y: -0.6, z: -0.8 });
@@ -639,11 +645,11 @@ test('main routes start and restart, guards storage, pans and vibrates on dragon
       createKhoSung: () => ({ dangMo: false, dong: noop, mo: noop, khung: noop, chuanBi: noop, phim: () => false }),
       createDieuKhienDau: () => ({ khung: noop, suKien: () => false, hud: { dongKetQua: noop } }),
       createDoiMay: () => ({ dang: false, trongTran: false, phia: 1, phong: null, moBangLink: noop, choiLai: noop, roi: noop, dung: noop, tiep: noop, hud: noop, ghiKet: noop }), Vector3: Vector, Quaternion: Vector,
-      createUI: () => ui, createCamera: () => ({ start: () => true }),
+      createUI: () => ui, createCamera: () => ({ start: () => true }), createSangPhong: () => ({ khung: () => [1, 1, 1] }),
       createOrientation: () => ({ requestPermission: noop, beginMatch: noop, update: () => ({}) }),
-      createAudio: () => ({ unlock: noop, handleEvent: (ev, pan) => { if (ev.x) pans.push(pan); } }),
+      createAudio: () => ({ unlock: noop, handleEvent: (ev, pan) => { if (ev.x) pans.push(pan); }, vayCanh: noop }),
       createView: () => ({ camera: { quaternion: new Vector() }, resize: noop,
-        onCue: noop, handleEvent: noop, render: noop, reset: noop }),
+        onCue: noop, handleEvent: noop, render: noop, reset: noop, datSang: noop }),
       requestAnimationFrame: fn => { frame = fn; },
     });
     await handlers.start();

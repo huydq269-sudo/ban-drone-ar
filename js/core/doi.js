@@ -9,7 +9,7 @@ import { CHO_DUNG, HOI_SINH, KHO_SUNG, SUNG_DAU, SUNG, coSung, hoiNang, lanSang,
 
 const NHIP = 0.05;   // chu gui 20 khung moi giay
 const LUI = 0.1;     // khach ve lui 0,1 giay de luon co hai khung ma noi muot
-const LOAI = ['scout', 'gunner', 'tank', 'boss', 'dragon', 'bo', 'nhen', 'coc', 'rua'];
+const LOAI = ['scout', 'gunner', 'tank', 'boss', 'dragon', 'doi', 'ong', 'rongcon', 'bocanh'];
 const RIENG = new Set(['empty', 'reloadStart', 'reloadEnd', 'doiSung']);
 const DOI_TEN = { shot: 'banShot', playerHit: 'banHit', guc: 'banGuc', dungDay: 'banDungDay' };
 const g3 = (v) => Math.round(v * 1000) / 1000;

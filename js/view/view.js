@@ -32,6 +32,7 @@ export function createView(canvas) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(RONG, 1, 0.05, 65);
   scene.add(camera);
   const kit = createKit(renderer); scene.environment = kit.envMap;
+  kit.sangPhong = { value: new THREE.Color(1, 1, 1) }; // anh sang can phong do tu camera, quai nhan vao mau giap
 
   // Den gan theo camera: xoay huong nao thi sung va drone cung sang dep nhu nhau
   scene.add(new THREE.HemisphereLight(0xdff0ff, 0x4e463d, 0.85));
@@ -185,5 +186,6 @@ export function createView(canvas) {
     const taiAnh = new Promise((done) => { daNap = done; requestAnimationFrame(nap); });
     Promise.all([renderer.compileAsync(scene, camera), taiAnh]).then(xong, xong);
   });
-  return { camera, resize, render, handleEvent, reset, moDoiThu, datDich, info, ready, gocHinh: () => fovGoc, setAllySide: dongDoi.datPhia, onCue(fn) { baoNhip = fn; } };
+  const datSang = ([r, g, b]) => kit.sangPhong.value.setRGB(r, g, b);
+  return { camera, resize, render, handleEvent, reset, datSang, sangPhong: kit.sangPhong, moDoiThu, datDich, info, ready, gocHinh: () => fovGoc, setAllySide: dongDoi.datPhia, onCue(fn) { baoNhip = fn; } };
 }

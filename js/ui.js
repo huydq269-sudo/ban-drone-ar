@@ -1000,7 +1000,7 @@ export function createUI() {
         } else if (ev.boss) {
           showWaveBanner(`BÀN ${w}: TRÙM XUẤT HIỆN`, 'Bắn vào lõi đỏ', true, 2400);
         } else {
-          showWaveBanner(`BÀN ${w}`, w === 1 ? 'Bắn quái dưới đất và drone trên trời' : 'Quái đông hơn rồi, cẩn thận!', false, 2200);
+          showWaveBanner(`BÀN ${w}`, w === 1 ? 'Bắn quái bay và drone' : 'Quái đông hơn rồi, cẩn thận!', false, 2200);
         }
         break;
       }
