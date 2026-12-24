@@ -1,4 +1,4 @@
-import { SUNG } from './core/game.js';
+import { SUNG, TRUM, laTrum } from './core/game.js';
 import { playIntroCue } from './audio.js';
 
 const HERO_KEY = 'ban_drone_hero';
@@ -114,6 +114,7 @@ export function createUI() {
   const overTitle = document.getElementById('over-title');
   const overWin = document.getElementById('over-win');
   const bossBar = document.getElementById('boss-bar');
+  const bossTen = document.getElementById('boss-ten');
   const bossHp = document.getElementById('boss-hp');
   const bossFill = document.getElementById('boss-fill');
   const bossWarn = document.getElementById('boss-warn');
@@ -569,18 +570,28 @@ export function createUI() {
     }
   }
 
-  /** Thanh mau trum cuoi: chi cham vao trang khi so doi */
-  let bossIntro = 0, bossShown = false, bossHpShown = -1, bossWarnShown = '';
+  /** Loi nhac khi danh hai trum co canh */
+  function nhacTrum(d, state) {
+    const chim = d.type === 'daibang';
+    if (d.stagger > 0) return 'TRÙM CHOÁNG! BẮN MẠNH VÀO LÕI';
+    if (d.charging > 0) return d.don === 0 ? `${chim ? 'SẮP BỔ NHÀO' : 'SẮP VỒ'}! BẮN LÕI ĐỂ CHẶN` : `${chim ? 'SẮP BẮN LOẠT ĐẠN' : 'SẮP GẦM RA LỬA'}! BẮN LÕI ĐỂ CHẶN`;
+    if (d.z > -1.5) return 'NÓ VÒNG RA SAU! XOAY NGƯỜI BẮN THEO';
+    return state.time < bossIntro ? 'BẮN LÕI SÁNG GIỮA NGỰC' : '';
+  }
+
+  /** Thanh mau trum: chi cham vao trang khi so doi */
+  let bossIntro = 0, bossShown = '', bossHpShown = -1, bossWarnShown = '';
   function updateBoss(state) {
     let d = null;
-    for (const x of state.drones || []) if (x.type === 'dragon') { d = x; break; }
-    if (!d && (state.wave || 1) < 3) bossCutinPlayed = false;
-    if (Boolean(d) !== bossShown) {
-      bossShown = Boolean(d);
+    for (const x of state.drones || []) if (x.type === 'dragon' || laTrum(x.type)) { d = x; break; }
+    if (d?.type !== 'dragon' && (state.wave || 1) < 3) bossCutinPlayed = false;
+    if ((d?.type ?? '') !== bossShown) {
+      bossShown = d?.type ?? '';
       bossIntro = (state.time || 0) + 4;
-      if (bossBar) bossBar.hidden = !bossShown;
-      document.body.classList.toggle('has-boss', bossShown);
-      if (bossShown) triggerBossCutin();
+      if (bossBar) { bossBar.hidden = !d; bossBar.classList.toggle('is-trum', Boolean(d) && laTrum(d.type)); }
+      if (bossTen && d) bossTen.textContent = TRUM[d.type]?.ten ?? 'LONG THẦN CƠ KHÍ';
+      document.body.classList.toggle('has-boss', Boolean(d));
+      if (bossShown === 'dragon') triggerBossCutin();
     }
     if (!d) { bossHpShown = -1; return; }
     if (d.hp !== bossHpShown) {
@@ -588,7 +599,7 @@ export function createUI() {
       if (bossHp) bossHp.textContent = `${Math.ceil(d.hp)} / ${d.maxHp}`;
       if (bossFill) bossFill.style.transform = `scaleX(${d.hp / d.maxHp})`;
     }
-    const warn = d.charging > 0 ? 'SẮP PHUN LỬA! BẮN LÕI ĐỂ CHẶN' : d.stagger > 0 ? 'RỒNG CHOÁNG! BẮN MẠNH VÀO LÕI' : d.z > -4 ? 'RỒNG BAY QUA ĐẦU! XOAY NGƯỜI BẮN THEO' : state.time < bossIntro ? 'TRÙM CUỐI! BẮN LÕI SÁNG GIỮA NGỰC' : '';
+    const warn = laTrum(d.type) ? nhacTrum(d, state) : d.charging > 0 ? 'SẮP PHUN LỬA! BẮN LÕI ĐỂ CHẶN' : d.stagger > 0 ? 'RỒNG CHOÁNG! BẮN MẠNH VÀO LÕI' : d.z > -4 ? 'RỒNG BAY QUA ĐẦU! XOAY NGƯỜI BẮN THEO' : state.time < bossIntro ? 'TRÙM CUỐI! BẮN LÕI SÁNG GIỮA NGỰC' : '';
     if (warn !== bossWarnShown) {
       bossWarnShown = warn;
       if (bossWarn) {
@@ -1002,6 +1013,12 @@ export function createUI() {
         } else {
           showWaveBanner(`BÀN ${w}`, w === 1 ? 'Bắn quái bay và drone' : 'Quái đông hơn rồi, cẩn thận!', false, 2200);
         }
+        break;
+      }
+
+      case 'trumDen': {
+        const t = TRUM[ev.droneType];
+        if (t) showWaveBanner(t.ten, `Trùm bàn ${ev.droneType === 'daibang' ? 1 : 2} xuất hiện!`, true, 2200);
         break;
       }
 

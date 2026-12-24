@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { createGame, hasTarget, khoCua, laQuai, QUAI, SAN, SUNG, TAY_BE } from '../js/core/game.js';
+import { createGame, diemRong, hasTarget, khoCua, laQuai, laTrum, QUAI, SAN, SUNG, TAY_BE, TRUM } from '../js/core/game.js';
 
 function seeded() {
   let s = 0x98765432;
@@ -111,16 +111,108 @@ test('at most two drones charge at once, even with simultaneous cooldowns', () =
   assert.ok(chargeEvents > 2);
 });
 
-test('a simple aiming bot clears the winged monsters of waves 1 and 2 and meets the dragon', () => {
+test('a simple aiming bot clears waves 1 and 2 with their winged bosses and meets the dragon', () => {
   const game = newGame();
   const { history, maxChargers } = runBot(game, 3);
   assert.equal(game.state.wave, 3);
   assert.equal(game.state.phase, 'playing');
   assert.deepEqual(history.filter(ev => ev.type === 'waveClear').map(ev => ev.wave), [1, 2]);
-  assert.equal(history.filter(ev => ev.type === 'quaiLen').length, 18 + 28);
-  assert.equal(game.state.kills, 18 + 28 + 3 + 4);
+  assert.equal(history.filter(ev => ev.type === 'quaiLen').length, 14 + 22 + 2 + 2); // moi trum goi them hai con khi noi gian
+  assert.equal(game.state.kills, 14 + 22 + 2 + 2 + 3 + 4 + 2);
+  assert.deepEqual(history.filter(ev => ev.type === 'trumDen').map(ev => ev.droneType), ['daibang', 'sutu']);
   assert.ok(game.state.drones.some(e => e.type === 'dragon'));
   assert.ok(maxChargers <= 2);
+});
+
+function gapTrum(wave, hat = 0) {
+  const nguon = seeded();
+  for (let i = 0; i < hat; i++) nguon();
+  const game = createGame({ rng: nguon });
+  game.start({ wave });
+  game.doiSung('truong');
+  for (let i = 0; i < 4000 && !game.state.drones.some(e => laTrum(e.type)); i++) {
+    game.state.hp = 100;
+    game.state.ammo = game.state.magSize;
+    if (game.state.drones[0]) game.fire(aim(game.state.drones[0]));
+    game.step(0.05);
+  }
+  game.state.hp = 100;
+  return { game, trum: game.state.drones.find(e => laTrum(e.type)), truoc: game.drainEvents() };
+}
+
+test('winged bosses arrive only after the wave is clean, fly smoothly and use both attacks', () => {
+  for (const [wave, loai] of [[1, 'daibang'], [2, 'sutu']]) {
+    const { game, trum, truoc } = gapTrum(wave);
+    assert.equal(trum?.type, loai);
+    assert.equal(game.state.drones.length, 1);
+    assert.ok(!truoc.some(ev => ev.type === 'waveClear'));
+    const don = [], mat = [];
+    let last = null, sau = 0, gan = 99, trai = 0, phai = 0;
+    for (let i = 0; i < 1200; i++) {
+      game.state.hp = 100;
+      game.step(0.05);
+      const xa = Math.hypot(trum.x, trum.z);
+      assert.ok(trum.y > -0.6 && trum.y < 6, loai + ' cao ' + trum.y);
+      assert.ok(xa > 1.9 && xa < 17.1, loai + ' xa ' + xa);
+      if (last) assert.ok(Math.hypot(trum.x - last[0], trum.y - last[1], trum.z - last[2]) < 0.75, loai + ' nhay coc');
+      last = [trum.x, trum.y, trum.z];
+      if (trum.z > 0.5) sau++;
+      if (trum.charging && trum.don === 1) assert.ok(trum.z < -3, loai + ' ban tu sau lung');
+      if (trum.x < -2) trai++; else if (trum.x > 2) phai++;
+      gan = Math.min(gan, xa);
+      for (const ev of game.drainEvents()) {
+        if (ev.type === 'trumGong') don.push(ev.don);
+        if (ev.type === 'playerHit') mat.push(ev.damage);
+      }
+    }
+    assert.ok(don.length >= 6 && don.includes(0) && don.includes(1), loai + ' don ' + don);
+    for (let i = 1; i < don.length; i++) assert.notEqual(don[i], don[i - 1]);
+    assert.ok(mat.includes(TRUM[loai].lao) && mat.includes(TRUM[loai].phun), loai + ' mat mau ' + mat);
+    assert.ok(gan < 2.5, loai + ' lao toi ' + gan);
+    assert.ok(trai > 40 && phai > 40, loai + ' luon hai ben ' + trai + ' ' + phai);
+    assert.equal(sau > 10, TRUM[loai].vong, loai + ' vong sau lung ' + sau);
+  }
+});
+
+test('winged bosses: core hurts most, breaking the charge stuns, half health enrages, death clears the wave', () => {
+  for (const wave of [1, 2]) {
+    const { game, trum } = gapTrum(wave), loai = trum.type;
+    const loi = () => aim(diemRong(trum, 0, 0, 0.15, {}));
+    const banToi = (huong) => { game.state.ammo = game.state.magSize; game.step(0.05); game.fire(huong()); return game.drainEvents(); };
+    for (let i = 0; i < 60; i++) game.step(0.05);
+    game.drainEvents();
+    const trung = banToi(loi).find(ev => ev.type === 'droneHit');
+    assert.equal(trung.part, 'core');
+    assert.equal(trung.crit, true);
+    assert.ok(hasTarget(game.state, loi()));
+    const lech = aim({ x: trum.x, y: trum.y + 4, z: trum.z });
+    assert.equal(hasTarget(game.state, lech), false); // doi chung: ban ra ngoai thi khong trung
+    let gong = 0, choang = null;
+    for (let i = 0; i < 400 && !choang; i++) {
+      game.state.hp = 100;
+      trum.hp = trum.maxHp;
+      if (!trum.charging) { game.step(0.05); game.drainEvents(); continue; }
+      gong++;
+      choang = banToi(loi).find(ev => ev.type === 'trumChoang');
+    }
+    assert.ok(choang, loai + ' khong choang, gong ' + gong);
+    assert.equal(trum.charging, 0);
+    assert.ok(trum.stagger > 0.9);
+    trum.hp = trum.maxHp / 2 + 1;
+    const gian = [];
+    for (let i = 0; i < 40 && trum.phase === 1; i++) gian.push(...banToi(loi));
+    assert.equal(gian.filter(ev => ev.type === 'trumGian').length, 1);
+    assert.equal(trum.phase, 2);
+    const cuoi = [];
+    for (let i = 0; i < 4000 && !cuoi.some(ev => ev.type === 'waveClear'); i++) {
+      game.state.hp = 100;
+      cuoi.push(...banToi(game.state.drones.includes(trum) ? loi : () => game.state.drones[0] ? aim(game.state.drones[0]) : { x: 0, y: 1, z: 0 }));
+    }
+    const ha = cuoi.find(ev => ev.type === 'droneDown' && ev.droneType === loai);
+    assert.equal(ha.points >= TRUM[loai].points, true);
+    assert.equal(cuoi.filter(ev => ev.type === 'waveClear').length, 1);
+    assert.equal(cuoi.filter(ev => ev.type === 'trumDen').length, 0); // khong ra lan hai
+  }
 });
 
 test('winged monsters hover around the player, never touch the floor, and dive in to bite one at a time', () => {
@@ -648,7 +740,7 @@ test('main routes start and restart, guards storage, pans and vibrates on dragon
       document: { getElementById: noop, querySelector: noop, addEventListener: noop,
         body: { append: noop }, createElement: () => ({ style: {}, setAttribute: noop }) },
       localStorage: { getItem: () => '20', setItem: (...args) => writes.push(args) },
-      createGame: () => game, hasTarget, laQuai, SUNG, TAY_BE, khoCua,
+      createGame: () => game, hasTarget, laQuai, laTrum, SUNG, TAY_BE, khoCua,
       createKhoSung: () => ({ dangMo: false, dong: noop, mo: noop, khung: noop, chuanBi: noop, phim: () => false }),
       createDieuKhienDau: () => ({ khung: noop, suKien: () => false, hud: { dongKetQua: noop } }),
       createDoiMay: () => ({ dang: false, trongTran: false, phia: 1, phong: null, moBangLink: noop, choiLai: noop, roi: noop, dung: noop, tiep: noop, hud: noop, ghiKet: noop }), Vector3: Vector, Quaternion: Vector,

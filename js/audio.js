@@ -1347,6 +1347,40 @@ function synthDragonRoar(sr) {
   return finalizeStereo(L, R, sampleRate, 0.78, 120);
 }
 
+/**
+ * Tieng keu cua hai trum co canh. Dai bang: hai tieng rit cao tut dan, gat nhu kim loai.
+ * Su tu: tieng gam rong, len roi xuong, co hong rung. Nang luong nam 400 den 3500 Hz cho loa dien thoai.
+ */
+function synthTrumKeu(kieu, sr) {
+  const sampleRate = sanitizeSr(sr), chim = kieu === 'daibang', durSec = chim ? 1.15 : 1.55, len = Math.max(512, Math.round(durSec * sampleRate));
+  const L = new Float32Array(len), R = new Float32Array(len), rng = mulberry32(makeSeed(chim ? 820 : 830, 1, 301)), srNorm = Math.sqrt(sampleRate / 44100);
+  const loc = (chim ? [[1750, 3.2, 1.3], [2700, 3.6, 1.2], [3700, 3.2, 0.5]] : [[480, 2.1, 1.5], [1050, 2.3, 1.5], [2150, 2.4, 0.9]]).map(([f, q, w]) => ({ f, q, w, l: createBiquad('bandpass', sampleRate, f, q), r: createBiquad('bandpass', sampleRate, f * 1.035, q) }));
+  let p1 = 0, p2 = 0, pg = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate, u = t / durSec;
+    let cao, vo, rung;
+    if (chim) { // hai tieng: ngan roi dai
+      const hai = t > 0.3, v = hai ? (t - 0.3) / 0.85 : t / 0.26;
+      cao = (hai ? 1180 - 520 * v : 1020 - 180 * v) * (1 + 0.02 * Math.sin(t * 95));
+      vo = v > 1 ? 0 : Math.min(1, v * (hai ? 16 : 9)) * (1 - v) ** (hai ? 0.9 : 0.6);
+      rung = 0.72 + 0.28 * Math.sin((pg += (TWO_PI * 43) / sampleRate));
+    } else {
+      cao = u < 0.28 ? 88 + (u / 0.28) * 78 : 166 - ((u - 0.28) / 0.72) * 92;
+      vo = Math.min(1, t / 0.09) * (u > 0.5 ? Math.exp(-(u - 0.5) / 0.2) : 1);
+      rung = 0.55 + 0.45 * Math.sin((pg += (TWO_PI * (31 - 9 * u)) / sampleRate));
+    }
+    if ((i & 15) === 0) { const mo = chim ? 1 - 0.16 * u : 0.8 + 0.5 * Math.sin(Math.min(1, u * 1.5) * Math.PI); for (const b of loc) { setBiquad(b.l, b.f * mo, b.q); setBiquad(b.r, b.f * mo * 1.035, b.q); } }
+    p1 = (p1 + cao / sampleRate) % 1;
+    p2 = (p2 + (cao * (chim ? 1.507 : 1.013)) / sampleRate) % 1;
+    const day = softClip(((2 * p1 - 1) + (2 * p2 - 1) * (chim ? 0.6 : 1)) * 0.8 * rung, 2.6, 0.12), hoi = randGauss(rng) * srNorm * (chim ? 0.3 : 0.55) * rung;
+    let l = 0, r = 0;
+    for (const b of loc) { l += stepBiquad(b.l, day + hoi) * b.w; r += stepBiquad(b.r, day + hoi) * b.w; }
+    L[i] = softClip(l * vo, 1.5, 0.06) * 0.85;
+    R[i] = softClip(r * vo, 1.5, 0.06) * 0.85;
+  }
+  return finalizeStereo(L, R, sampleRate, 0.78, chim ? 300 : 110);
+}
+
 function synthDragonCharge(sr) {
   // Hit hoi + lo phan luc gong nang luong len trong 2.0 giay (dragonCharge)
   const sampleRate = sanitizeSr(sr);
@@ -1890,6 +1924,7 @@ const VIEC = [
   ['dragonPart', () => synthDragonPart(SYNTH_SR)],
   ['dragonPhase', () => synthDragonPhase(SYNTH_SR)],
   ['dragonDown', () => synthDragonDown(SYNTH_SR)],
+  ...['daibang', 'sutu'].map((k) => ['keu-' + k, () => synthTrumKeu(k, SYNTH_SR)]),
   ['victory', () => synthVictory(SYNTH_SR)],
 ];
 
@@ -2271,7 +2306,7 @@ export function createAudio() {
   }
 
   // Tieng canh cua con quai gan nhat: hai vong lap chay san, chi doi to nho, trai phai va cao do
-  const NHIP_CANH = { dragon: 0.46, doi: 1.3, rongcon: 0.78, bocanh: 0.62, ong: 1 };
+  const NHIP_CANH = { dragon: 0.46, daibang: 0.6, sutu: 0.52, doi: 1.3, rongcon: 0.78, bocanh: 0.62, ong: 1 };
   let canh = null, canhLuc = 0;
   /** loai: ma quai hoac null (im). xa: met. pan: -1 trai, 1 phai. roi: met/giay, am la dang lao toi */
   function vayCanh(loai, xa = 0, pan = 0, roi = 0) {
@@ -2411,7 +2446,8 @@ export function createAudio() {
           playTone(out, 'triangle', not, not, 0.11, 0.07, 0.05, 3200);
           break;
         }
-        const boss = ev.droneType === 'boss';
+        const boss = ev.droneType === 'boss' || ev.droneType === 'daibang' || ev.droneType === 'sutu';
+        if (boss) playBuffer(ensureDragonBuffer('dragonStagger'), out, { rate: 0.9, gain: 0.32, delay: 0.12 });
         const tank = ev.droneType === 'tank';
         const expBuf = ensureExplosionBuffer();
         const baseRate = boss ? 0.74 : tank ? 0.86 : 0.96 + Math.random() * 0.14;
@@ -2429,6 +2465,27 @@ export function createAudio() {
         playTone(out, 'sine', note * 2, note * 2, 0.15, 0.045, 0.10, 0);
         break;
       }
+
+      case 'trumDen':
+        playBuffer(ensureDragonBuffer('keu-' + ev.droneType), masterGain, { gain: 0.5, delay: 0.35 });
+        break;
+      case 'trumGong':
+        playBuffer(ensureDragonBuffer('dragonCharge'), out, { rate: ev.don === 0 ? 1 : 1.28, gain: 0.5 });
+        if (ev.don === 0) playBuffer(ensureDragonBuffer('keu-' + ev.droneType), out, { rate: 1.08, gain: 0.45 });
+        break;
+      case 'trumPhun':
+        if (ev.droneType === 'sutu') playBuffer(ensureDragonBuffer('keu-sutu'), out, { rate: 1.18, gain: 0.55 });
+        playBuffer(ensureDragonBuffer('dragonBreath'), out, { rate: ev.droneType === 'sutu' ? 1.15 : 1.6, gain: 0.45 });
+        break;
+      case 'trumCan':
+        playBuffer(ensureExplosionBuffer(), out, { rate: 1.35, gain: 0.34 });
+        break;
+      case 'trumChoang':
+        playBuffer(ensureDragonBuffer('dragonStagger'), out, { rate: 1.15, gain: 0.6 });
+        break;
+      case 'trumGian':
+        playBuffer(ensureDragonBuffer('keu-' + ev.droneType), masterGain, { rate: 0.9, gain: 0.46 });
+        break;
 
       case 'dragonCharge': {
         playBuffer(ensureDragonBuffer('dragonCharge'), out, { gain: 0.64 });

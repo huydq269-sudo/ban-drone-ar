@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { beveledBox, bakePart, mergeGeometries } from './geom.js';
-import { diemRong } from '../core/game.js';
+import { diemRong, laTrum } from '../core/game.js';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4(), _c = new THREE.Color(), _z = new THREE.Vector3(0, 0, 1), _goc = new THREE.Vector3(), _d4 = new THREE.Quaternion();
-const MAU = { scout: '#ff4fd0', gunner: '#ff8a2e', tank: '#ffbe3a', boss: '#ff4038', dragon: '#ff7a1e' };
+const MAU = { scout: '#ff4fd0', gunner: '#ff8a2e', tank: '#ffbe3a', boss: '#ff4038', dragon: '#ff7a1e', daibang: '#4aa8ff', sutu: '#ffb52e' };
 const ngau = (a, b) => a + Math.random() * (b - a);
 
 /** Hieu ung: tia plasma, dan dich, tia lua kim loai, manh giap roi, vong xung kich, diem noi. Tat ca cap san, khong tao moi khi choi. */
@@ -224,7 +224,7 @@ export function createFXManager(scene, kit) {
     vongXung(x, y, z, 1.35 * k, 0.18, '#ffd894');
   }
   function spawnDroneExplosion(x, y, z, loai) {
-    const trum = loai === 'boss' || loai === 'dragon', k = trum ? 2.3 : loai === 'tank' ? 1.45 : loai === 'gunner' ? 1.1 : 0.9, mau = MAU[loai] ?? MAU.scout;
+    const trum = loai === 'boss' || loai === 'dragon' || laTrum(loai), k = trum ? 2.3 : loai === 'tank' ? 1.45 : loai === 'gunner' ? 1.1 : 0.9, mau = MAU[loai] ?? MAU.scout;
     chopNo(x, y, z, 2.6 * k, trum ? 0.36 : 0.26, mau); vongXung(x, y, z, 4.2 * k, 0.42, mau); if (k > 1.2) vongXung(x, y, z, 5.4 * k, 0.55, '#fff0d8', 0.08);
     banLua(x, y, z, trum ? 48 : Math.round(20 * k), 6.4 * Math.sqrt(k), mau, 1.35); vangManh(x, y, z, trum ? 20 : Math.round(8 * k), 4.6 * Math.sqrt(k), k);
     if (trum) for (const [i, h] of hen.entries()) { h.con = 0.16 + i * 0.17; h.x = x + ngau(-0.9, 0.9); h.y = y + ngau(-0.6, 0.6); h.z = z + ngau(-0.5, 0.5); }
