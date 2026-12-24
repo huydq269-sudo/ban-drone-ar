@@ -1003,6 +1003,7 @@ export function createUI() {
       }
 
       case 'doiSung': {
+        if (document.body.classList.contains('dang-chon-sung')) break; // bang chon sung vua hien ten roi
         showWaveBanner(SUNG[ev.sung].ten, SUNG[ev.sung].ta, false, 1100);
         break;
       }

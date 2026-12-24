@@ -69,8 +69,7 @@ const SHIELD_FRAG = `
     vec2 ec = (vUv - 0.5) * vec2(2.14, 2.06);
     float rad = length(ec);
     if (rad > 1.06) discard;
-    float outerFade = 1.0 - smoothstep(0.92, 1.05, rad);
-    float rimMask = smoothstep(0.56, 0.94, rad) * outerFade;
+    float outerFade = 1.0 - smoothstep(0.98, 1.06, rad);
     float centerClear = smoothstep(0.18, 0.72, rad);
 
     // Chuyen sac do theo luong giap: day xanh cyan -> thap (<= 35%) cam do canh bao
@@ -79,13 +78,11 @@ const SHIELD_FRAG = `
     vec3 colCyan = vec3(0.14, 0.96, 1.0);
     vec3 colAmber = vec3(1.0, 0.58, 0.14);
     vec3 colRed = vec3(1.0, 0.22, 0.12);
-    vec3 baseCol = mix(colCyan, mix(colAmber, colRed, lowWarn), 1.0 - smoothstep(0.28, 0.68, uHp));
+    vec3 baseCol = mix(colCyan, mix(colAmber, colRed, lowWarn), 1.0 - smoothstep(0.495, 0.505, uHp));
 
-    // Mau anh dau-khien.webp (hoac texture luc giac du phong)
-    vec4 tex = texture2D(uMap, vUv);
-    float texLum = max(tex.r, max(tex.g, tex.b));
-    float texMask = max(tex.a, smoothstep(0.08, 0.65, texLum));
-    float hexLine = hexEdge(ec * 4.4);
+    // Anh dau-khien.webp da tach nen den: do trong cua anh chinh la do sang cua net ve luc giac
+    float net = texture2D(uMap, vUv).a;
+    float hexLine = hexEdge(vec2(ec.x, ec.y * 1.5) * 6.0);
 
     // Gon song nang luong lan toa tu dung tung diem trung dan
     float rippleGlow = 0.0;
@@ -102,20 +99,42 @@ const SHIELD_FRAG = `
     }
     rippleGlow = min(1.35, rippleGlow);
 
-    // Binh thuong rat diu (~0.12 o giua, sang hon o vien de thay tren nen phong sang)
-    float idleAlpha = (0.045 * centerClear + 0.24 * rimMask) * texMask + 0.08 * rimMask;
-    float hitAlpha = uFlash * (0.28 * texMask + 0.36 * rimMask) + rippleGlow * 0.68;
-    float alpha = clamp((idleAlpha + hitAlpha) * outerFade * uVis * pulse, 0.0, 0.86);
+    // Giua trong de nhin ro nguoi that; vien va net luc giac ro ca tren nen phong sang
+    float idleAlpha = (0.62 + 0.2 * lowWarn) * net + (0.05 + 0.05 * lowWarn) * centerClear;
+    float hitAlpha = uFlash * (0.42 * net + 0.10 * centerClear) + rippleGlow * (0.16 + 0.52 * hexLine);
+    float alpha = clamp((idleAlpha + hitAlpha) * outerFade * uVis * pulse, 0.0, 0.9);
     if (alpha < 0.004) discard;
 
-    // Kep do sang de ban 12 phat/giay khong bao gio chong thanh mang trang
-    vec3 rimCol = mix(baseCol, vec3(0.95, 1.0, 1.0), 0.35 + 0.35 * min(1.0, uFlash + rippleGlow));
-    vec3 outCol = mix(baseCol * (0.78 + 0.42 * texLum), rimCol, clamp(rimMask * 0.62 + rippleGlow * 0.55 + uFlash * 0.32, 0.0, 0.85));
-    outCol = min(outCol, vec3(1.0));
+    // Than khien mau dam, net luc giac mau sang: nhin ra khoi tren nen sang lan nen toi
+    float sang = clamp(smoothstep(0.42, 0.95, net) + uFlash * 0.3 * net + rippleGlow * hexLine * 0.6, 0.0, 1.0);
+    vec3 outCol = mix(baseCol * baseCol * vec3(0.95, 0.85, 1.0), mix(baseCol, vec3(1.0), 0.32 + 0.30 * baseCol.b), sang);
 
     gl_FragColor = vec4(outCol, alpha);
   }
 `;
+
+/**
+ * InstancedMesh khong co do mo rieng cho tung cai. Man game trong suot nam tren hinh camera, nhan toi mau di
+ * thi thanh vet den, nen o day do dam cua mau instance duoc doi thanh do mo.
+ */
+function chatLieuMoDan(map, mo) {
+  const m = new THREE.ShaderMaterial({
+    uniforms: { uMap: { value: map }, uMo: { value: mo } }, defines: map ? { CO_ANH: '' } : {},
+    vertexShader: 'varying vec2 vUv; varying vec3 vMau; void main() { vUv = uv; vMau = instanceColor; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D uMap; uniform float uMo; varying vec2 vUv; varying vec3 vMau;
+      void main() {
+        float dam = max(vMau.r, max(vMau.g, vMau.b)), a = uMo * dam;
+        #ifdef CO_ANH
+          a *= texture2D(uMap, vUv).a;
+        #endif
+        if (a < 0.004) discard;
+        gl_FragColor = vec4(vMau / max(dam, 0.001), a);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
+  });
+  m.forceSinglePass = true; return m;
+}
 
 function clamp(x, lo, hi) {
   return x < lo ? lo : x > hi ? hi : x;
@@ -267,7 +286,7 @@ function drawMuzzleFallback() {
   return tex;
 }
 
-function napAnh(url, onLoaded) {
+function napAnh(kit, url, onLoaded) {
   if (typeof Image === 'undefined') return;
   const loader = new THREE.TextureLoader();
   loader.load(
@@ -275,6 +294,7 @@ function napAnh(url, onLoaded) {
     (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 4;
+      kit?.napAnh?.(tex); // dua anh len card man hinh ngay, khoi khung luc trung phat dau
       onLoaded(tex);
     },
     undefined,
@@ -313,7 +333,7 @@ export function createDoiThu(scene, kit) {
   });
   shieldMat.forceSinglePass = true;
   const shieldMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), shieldMat);
-  shieldMesh.renderOrder = 18;
+  shieldMesh.renderOrder = -15;
   shieldMesh.frustumCulled = false;
   shieldMesh.visible = false;
   root.add(shieldMesh);
@@ -329,7 +349,7 @@ export function createDoiThu(scene, kit) {
   });
   shatterMat.forceSinglePass = true;
   const shatterMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), shatterMat);
-  shatterMesh.renderOrder = 20;
+  shatterMesh.renderOrder = -13;
   shatterMesh.frustumCulled = false;
   shatterMesh.visible = false;
   root.add(shatterMesh);
@@ -341,32 +361,21 @@ export function createDoiThu(scene, kit) {
     opacity: 0,
     depthWrite: false,
     toneMapped: false,
-    blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
   });
   muzzleMat.forceSinglePass = true;
   const muzzleMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), muzzleMat);
-  muzzleMesh.renderOrder = 22;
+  muzzleMesh.renderOrder = -11;
   muzzleMesh.frustumCulled = false;
   muzzleMesh.visible = false;
   root.add(muzzleMesh);
 
   // ---- 4/6: Vong xung kich cuc nhanh khi trung dan / vo khien ----
-  const ringMat = new THREE.MeshBasicMaterial({
-    map: kit && kit.textures ? kit.textures.vongTrang : null,
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.9,
-    depthWrite: false,
-    toneMapped: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-  });
-  ringMat.forceSinglePass = true;
+  const ringMat = chatLieuMoDan(kit?.textures?.vongTrang ?? null, 0.95);
   const ringMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), ringMat, MAX_RINGS);
   ringMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   ringMesh.frustumCulled = false;
-  ringMesh.renderOrder = 21;
+  ringMesh.renderOrder = -12;
   ringMesh.setColorAt(0, _white);
   ringMesh.count = 0;
   ringMesh.visible = false;
@@ -391,7 +400,7 @@ export function createDoiThu(scene, kit) {
   const sparkMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.016, 0.016, 0.18), sparkMat, MAX_SPARKS);
   sparkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   sparkMesh.frustumCulled = false;
-  sparkMesh.renderOrder = 21;
+  sparkMesh.renderOrder = -12;
   sparkMesh.setColorAt(0, _white);
   sparkMesh.count = 0;
   sparkMesh.visible = false;
@@ -407,19 +416,11 @@ export function createDoiThu(scene, kit) {
   let iSpark = 0;
 
   // ---- 6/6: Cac manh luc giac vang tung toe khi vo khien ----
-  const shardMat = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.92,
-    depthWrite: false,
-    toneMapped: false,
-    side: THREE.DoubleSide,
-  });
-  shardMat.forceSinglePass = true;
+  const shardMat = chatLieuMoDan(null, 0.9);
   const shardMesh = new THREE.InstancedMesh(new THREE.CircleGeometry(0.075, 6), shardMat, MAX_SHARDS);
   shardMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   shardMesh.frustumCulled = false;
-  shardMesh.renderOrder = 21;
+  shardMesh.renderOrder = -12;
   shardMesh.setColorAt(0, _white);
   shardMesh.count = 0;
   shardMesh.visible = false;
@@ -437,14 +438,14 @@ export function createDoiThu(scene, kit) {
   let iShard = 0;
 
   // Nap 3 anh Nano Banana WebP (duong dan tinh tuong doi de static.test.js kiem tra)
-  napAnh(new URL('../../assets/dau-khien.webp', import.meta.url).href, (tex) => {
+  napAnh(kit, new URL('../../assets/dau-khien.webp', import.meta.url).href, (tex) => {
     shieldMat.uniforms.uMap.value = tex;
   });
-  napAnh(new URL('../../assets/dau-vo.webp', import.meta.url).href, (tex) => {
+  napAnh(kit, new URL('../../assets/dau-vo.webp', import.meta.url).href, (tex) => {
     shatterMat.map = tex;
     shatterMat.needsUpdate = true;
   });
-  napAnh(new URL('../../assets/dau-lua.webp', import.meta.url).href, (tex) => {
+  napAnh(kit, new URL('../../assets/dau-lua.webp', import.meta.url).href, (tex) => {
     muzzleMat.map = tex;
     muzzleMat.needsUpdate = true;
   });
@@ -496,7 +497,7 @@ export function createDoiThu(scene, kit) {
 
   function hitColor(ra) {
     if (hpCur <= 0.35) return ra.copy(_red);
-    if (hpCur <= 0.65) return ra.copy(_amber);
+    if (hpCur <= 0.5) return ra.copy(_amber);
     return ra.copy(_cyan);
   }
 

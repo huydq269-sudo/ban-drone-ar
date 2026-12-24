@@ -30,7 +30,7 @@ export function createDoiMay({ docKyLuc, dau, coCamera, moThietBi, vaoTran, doiG
   /** Chu phong noi truoc kieu choi, may vao phong lam theo */
   function taoTran(k) {
     clearTimeout(henKieu); kieu = k; const g = k === 'dau' ? createDau({ gui, chu, nham: dau.nham }) : chu ? createHostGame(createGame(), gui) : createGuestGame(gui);
-    if (k === 'chung') g.state.best = docKyLuc(); else dau.mat.tai().catch(() => {}); // tai san trong luc hai ban con dang dung vao cho
+    if (k === 'chung') g.state.best = docKyLuc(); else dau.chuanBi(); // tai san trong luc hai ban con dang dung vao cho
     tran = g; toiSan = false; ui.hien('sanSang', { chu, dau: k === 'dau' });
   }
 

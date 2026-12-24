@@ -7,6 +7,7 @@ import { createAudio } from './audio.js';
 import { createUI } from './ui.js';
 import { createDoiMay } from './doi-may.js';
 import { createDieuKhienDau } from './dieu-khien-dau.js';
+import { createKhoSung } from './ui-kho.js';
 
 const ui = createUI();
 const mot = createGame();
@@ -16,6 +17,7 @@ const orientation = createOrientation();
 const cameraFeed = createCamera(document.getElementById('cam'));
 const BEST_KEY = 'ban-drone-ar.best';
 const BEST_DOI = 'ban-drone-ar.best-doi';
+const CHAM_KHI_CHON = 0.12; // tran chay cham con chung nay trong luc bang chon sung dang mo
 const query = new URLSearchParams(location.search);
 const dot = query.get('dot');
 const startWave = /^[1-3]$/.test(dot) ? Number(dot) : 1;
@@ -124,6 +126,8 @@ function boot() {
 
   const dau = createDieuKhienDau({ view, audio, ui, video: document.getElementById('cam'), rung: vibrate });
 
+  const kho = createKhoSung({ rung: vibrate, chon: ten => doiSung(KHO_SUNG.indexOf(ten)) });
+
   // Tung nhip thay pin cua khau sung: keu, rung va nay man hinh dung luc
   view.onCue(cue => {
     if (state.phase !== 'playing') return;
@@ -216,6 +220,8 @@ function boot() {
     orientation.beginMatch();
     orientationNotice = false;
     updateCamera(0);
+    kho.dong(true);
+    kho.chuanBi();
     ui.showScreen('hud', { moDau: !state.dau }); // hai nguoi ban nhau thi khong co rong, vao thang
     if (!cameraAvailable) notice('Không có camera. Trò chơi sẽ dùng nền tối.');
     deliverEvents();
@@ -281,6 +287,7 @@ function boot() {
 
   function fireDown() {
     if (state.phase !== 'playing' || firing) return;
+    kho.dong(); // dang chon sung ma bam BAN thi bo qua bang chon, ban luon
     firing = true;
     if (fireCooldown <= 0) {
       updateCamera(0);
@@ -296,6 +303,13 @@ function boot() {
     fireCooldown = 0.3; // rut sung ra roi moi ban duoc
     vibrate(20);
     deliverEvents();
+  }
+
+  function moKho() {
+    if (state.phase !== 'playing' || state.guc) return;
+    if (kho.dangMo) { kho.dong(); return; }
+    stopControls();
+    kho.mo(state.sung);
   }
 
   function fireUp() { firing = false; }
@@ -325,12 +339,13 @@ function boot() {
   ui.on('aimDown', () => game.setAiming(true));
   ui.on('aimUp', () => game.setAiming(false));
   ui.on('reload', () => { game.reload(); deliverEvents(); });
-  ui.on('swap', () => doiSung());
+  ui.on('swap', moKho);
 
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   window.addEventListener('blur', stopControls);
   window.addEventListener('keydown', event => {
     if (state.phase !== 'playing' || event.repeat) return;
+    if (kho.phim(event.code)) { event.preventDefault(); return; }
     if (event.code === 'Space') { event.preventDefault(); fireDown(); }
     else if (event.code === 'KeyR') { game.reload(); deliverEvents(); }
     else if (event.code === 'KeyQ') doiSung();
@@ -396,6 +411,9 @@ function boot() {
   function frame(now) {
     const dt = previousTime ? Math.min(0.05, (now - previousTime) / 1000) : 0;
     previousTime = now;
+    if (kho.dangMo && (state.phase !== 'playing' || state.guc)) kho.dong(true);
+    kho.khung(dt);
+    const nhipTran = kho.dangMo && !doi.dang ? dt * CHAM_KHI_CHON : dt; // choi mot minh thi tran cham lai trong luc chon sung
     if (state.phase === 'playing' && ui.dangMoDau && !(doi.dang && doi.phia === -1)) {
       updateCamera(dt); // canh mo dau con che man hinh: tran doi, khong ai mat giap oan. May khach van chay theo may chu
       updateAim();
@@ -414,7 +432,7 @@ function boot() {
         game.fire(direction);
         fireCooldown = Math.max(nhip - dt, fireCooldown + nhip);
       } else if (fireCooldown < 0) fireCooldown = 0;
-      game.step(dt);
+      game.step(nhipTran);
       deliverEvents();
       updateAim();
     } else if (state.phase === 'over') {
@@ -423,12 +441,12 @@ function boot() {
     dau.khung(state, direction, dt);
     ui.update(state, aimInfo);
     doi.hud(state);
-    view.render(state, dt);
+    view.render(state, nhipTran);
     requestAnimationFrame(frame);
   }
 
   if (query.get('debug') === '1') {
-    window.__game = { get game() { return game; }, view, ui, doi, dau, look(yawRad, pitchRad) { orientation.look(yawRad, pitchRad); updateCamera(0); } };
+    window.__game = { get game() { return game; }, view, ui, doi, dau, kho, look(yawRad, pitchRad) { orientation.look(yawRad, pitchRad); updateCamera(0); } };
   }
   ui.showScreen('menu');
   doi.moBangLink(query.get('phong'));
