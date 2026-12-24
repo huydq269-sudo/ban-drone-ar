@@ -5,11 +5,11 @@
  *
  * Tin: dt = mau, diem, hiep, buoc (chu gui) · b = mot phat ban (hai chieu)
  */
-import { SUNG, SUNG_DAU, coSung, tinhPhat } from './game.js';
+import { SUNG, SUNG_DAU, coSung, hoiNang, tinhPhat } from './game.js';
 
 /** Sat thuong moi vien khi ban nguoi. Trung lien tuc thi khau nao cung ha trong khoang 2,4 den 3,5 giay */
-export const SAT_DAU = Object.freeze({ truong: 5, hoacai: 4, may: 3, phao: 25 });
-const SAT_GAN = 10;                      // dai bac no sat ben nguoi
+export const SAT_DAU = Object.freeze({ truong: 5, hoacai: 4, may: 3, phao: 25, set: 4, lua: 20 });
+const SAT_GAN = { phao: 10, lua: 7 };    // no sat ben nguoi
 export const CAN_THANG = 3;
 const GIAP = 100, CHO_DAU = 1.2, CHO = 3, NGHI = 3.2, BAY = 12;
 const BUOC = ['cho', 'danh', 'nghi', 'het'];
@@ -19,10 +19,11 @@ export function createDau({ gui, chu, nham }) {
   const toi = chu ? 0 : 1, kia = 1 - toi, bang = SUNG[SUNG_DAU].bang;
   const state = { dau: true, phase: 'menu', hp: GIAP, maxHp: GIAP, ammo: bang, magSize: bang, reloading: false, reloadT: 0, aiming: false, wave: 1, waveBreak: 0, score: 0, combo: 0, kills: 0, shots: 0, hits: 0, best: 0, time: 0,
     drones: [], bolts: [], pickups: [], won: false, ban: null, guc: 0, sung: SUNG_DAU, hiep: 0, buoc: 'cho', con: CHO_DAU, diem: [0, 0], doiThu: { hp: GIAP, maxHp: GIAP } };
-  let hang = [], nap = 0, lan = 0, idDan = 1, that = null, lanBan = 0;
+  let hang = [], nap = 0, lan = 0, idDan = 1, that = null, lanBan = 0, nghiBan = 0;
 
   function dayDan() { state.ammo = state.magSize = SUNG[state.sung].bang; state.reloading = false; state.reloadT = nap = 0; }
-  function start() {
+  function start({ sung = null } = {}) {
+    if (coSung(sung)) state.sung = sung;
     Object.assign(state, { phase: 'playing', hp: GIAP, aiming: false, shots: 0, hits: 0, kills: 0, time: 0, won: false, hiep: 0, buoc: 'cho', con: CHO_DAU, diem: [0, 0] });
     state.doiThu.hp = GIAP; state.bolts.length = 0; hang = []; dayDan();
     if (chu) { gui({ t: 'batDau', wave: 1 }); that = { m: [GIAP, GIAP], d: [0, 0], h: 1, b: 0, c: CHO_DAU }; phat(); }
@@ -58,7 +59,7 @@ export function createDau({ gui, chu, nham }) {
     if (chu && m.h === that?.h) trungDon(0, satCua(m.g, Math.min(SUNG[m.g].tia, Math.max(0, m.v | 0)), Boolean(m.n)));
     return true;
   }
-  const satCua = (sung, vien, gan) => vien * SAT_DAU[sung] + (!vien && gan && SUNG[sung].no ? SAT_GAN : 0);
+  const satCua = (sung, vien, gan) => vien * SAT_DAU[sung] + (!vien && gan ? SAT_GAN[sung] ?? 0 : 0);
 
   /** Ban kia vua ban: ve dan bay tu cho ban ay ve phia minh. Trung thi bay thang, truot thi sat ben canh */
   function dichBan(trung) {
@@ -80,9 +81,9 @@ export function createDau({ gui, chu, nham }) {
     const sung = SUNG[state.sung], xa = nham.xa(); let trung = 0;
     const vien = tinhPhat(state, dir, lan++).map(({ x, y, z }) => { const l = Math.hypot(x, y, z), t = nham.trung({ x: x / l, y: y / l, z: z / l }, 0), r = (t ? xa : Math.min(l, BAY)) / l; if (t) trung++; return { x: x * r, y: y * r, z: z * r, t }; });
     const dau = vien.find((v) => v.t) ?? vien[0], gan = Boolean(sung.no) && !trung && nham.trung(dir, 0.35), { x, y, z } = dau, sat = satCua(state.sung, trung, gan);
-    state.ammo--; state.shots++; if (sat) state.hits++;
+    state.ammo--; nghiBan = 0; state.shots++; if (sat) state.hits++;
     const ev = { type: 'shot', hit: trung > 0, x, y, z }; if (state.sung !== 'truong') ev.sung = state.sung; if (vien.length > 1) ev.vien = vien.filter((v) => v !== dau).map((v) => [v.x, v.y, v.z]);
-    hang.push(ev); if (sung.no) hang.push({ type: 'no', x, y, z, tam: 0.8 }); if (sat) hang.push({ type: 'trungDich', x, y, z, sat });
+    hang.push(ev); if (sung.no) hang.push({ type: 'no', x, y, z, tam: 0.8, ...(state.sung === 'phao' ? {} : { sung: state.sung }) }); if (sat) hang.push({ type: 'trungDich', x, y, z, sat });
     gui({ t: 'b', g: state.sung, v: trung, n: gan ? 1 : 0, h: state.hiep }); if (chu) trungDon(1, sat);
     if (state.ammo === 0) reload();
   }
@@ -90,6 +91,7 @@ export function createDau({ gui, chu, nham }) {
   function step(dt) {
     if (!(dt > 0) || state.phase !== 'playing') return; state.time += dt;
     if (state.reloading) { nap += dt; const can = SUNG[state.sung].nap; state.reloadT = Math.min(1, nap / can); if (nap >= can) { dayDan(); hang.push({ type: 'reloadEnd' }); } }
+    nghiBan = hoiNang(state, dt, nghiBan);
     for (const b of state.bolts) { b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; if ((b.het -= dt) <= 0) b.dead = true; }
     if (state.bolts.some((b) => b.dead)) state.bolts.splice(0, state.bolts.length, ...state.bolts.filter((b) => !b.dead));
     state.con = Math.max(0, state.con - dt); if (chu && that.b !== 1 && that.b !== 3 && (that.c -= dt) <= 0) sangBuoc();

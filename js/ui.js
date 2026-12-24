@@ -1029,6 +1029,8 @@ export function createUI() {
     showScreen,
     update,
     handleEvent,
+    /** Be dang chon o man chinh: 'xanh' hoac 'do'. main.js lay canh tay rieng theo do */
+    get hero() { return selectedHero; },
     /** Canh mo dau dang che man hinh, main.js giu tran lai cho xong */
     get dangMoDau() { return introActive; },
   };

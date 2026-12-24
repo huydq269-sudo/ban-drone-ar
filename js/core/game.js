@@ -12,15 +12,22 @@ const DEG = Math.PI / 180;
 const tron = (a, b, u) => a + (b - a) * u;
 export const BAN_CUOI = 3;   // rong ra o ban 3, ha rong la thang
 export const SAN = -1.25;    // mat dat so voi mat nguoi choi, met
-const TAM_NO = 2;            // ban kinh no cua dai bac, met
+const TAM_NO = 2;            // ban kinh no, met (khau nao co tamNo thi theo khau do)
+const CHO_HOI = 0.45;        // canh tay: ngung ban bang nay giay thi nang luong bat dau day lai
 
-/** Kho sung. bang: so vien, nhip: giay giua hai phat, nap: giay thay dan, sat: mau moi vien, tia: so vien moi phat, toa: do lech toi da (do) */
+/** Kho sung. bang: so vien, nhip: giay giua hai phat, nap: giay thay dan, sat: mau moi vien, tia: so vien moi phat, toa: do lech toi da (do).
+ * Canh tay cua hai be: hoi = nang luong tu day lai moi giay, lan = tia set giat sang may con ben canh. Khau moi luon them o CUOI, mang gui so thu tu. */
 export const SUNG = Object.freeze({
   truong: { ten: 'SÚNG TRƯỜNG', ta: 'Bắn xa, bắn chuẩn', bang: MAG_SIZE, nhip: 0.14, nap: RELOAD_SECONDS, sat: 1, tia: 1, toa: 0 },
   hoacai: { ten: 'HOA CẢI', ta: 'Một phát trúng cả đàn', bang: 8, nhip: 0.55, nap: 1.35, sat: 1, tia: 7, toa: 4.2 },
   may: { ten: 'SÚNG MÁY', ta: 'Giữ nút, bắn liên tục', bang: 50, nhip: 0.085, nap: 2, sat: 1, tia: 1, toa: 1.2 },
   phao: { ten: 'ĐẠI BÁC', ta: 'Nổ tung cả bầy', bang: 5, nhip: 0.85, nap: 1.6, sat: 6, tia: 1, toa: 0, no: 3 },
+  set: { ten: 'TIA SÉT', ta: 'Giật lan sang con bên cạnh', bang: 26, nhip: 0.12, nap: 1.3, sat: 1, tia: 1, toa: 0, hoi: 14, lan: { so: 3, tam: 2.4, sat: 1 } },
+  lua: { ten: 'CẦU LỬA', ta: 'Nổ to, hợp đánh quái lớn', bang: 7, nhip: 0.6, nap: 1.5, sat: 5, tia: 1, toa: 0, no: 2, tamNo: 2.4, hoi: 3 },
 });
+/** Canh tay rieng cua tung be, co san khi vao tran. Bang chon sung hien canh tay cua be dang choi va bon khau sung */
+export const TAY_BE = Object.freeze({ xanh: 'set', do: 'lua' });
+export const khoCua = (be) => [TAY_BE[be] ?? TAY_BE.xanh, ...KHO_SUNG.filter((k) => !SUNG[k].hoi)];
 export const SUNG_DAU = 'may';
 export const KHO_SUNG = Object.freeze(Object.keys(SUNG));
 
@@ -144,6 +151,23 @@ export function tinhPhat(state, dir, lan = state.shots) {
   });
 }
 
+/** Tia set giat lan: may con gan con vua trung nhat, khong tinh rong. Chu phong tru mau theo ham nay, may khach dung de ve ngay */
+export function lanSang(state, sung, trung) {
+  const { lan } = SUNG[sung];
+  if (!lan || !trung) return [];
+  const xa = (o) => Math.hypot(o.x - trung.x, o.y - trung.y, o.z - trung.z) - o.radius;
+  return [...state.drones, ...state.bolts].filter((o) => o !== trung && !o.dead && o.type !== 'dragon' && xa(o) <= lan.tam).sort((a, b) => xa(a) - xa(b)).slice(0, lan.so);
+}
+
+/** Canh tay khong thay bang: ngung ban mot chut thi nang luong day lai tung nac. nghi: giay tu phat truoc, tra ve gia tri moi */
+export function hoiNang(state, dt, nghi) {
+  const { hoi } = SUNG[state.sung];
+  nghi += dt;
+  if (!hoi || state.reloading) return nghi;
+  while (state.ammo < state.magSize && nghi >= CHO_HOI + 1 / hoi) { state.ammo++; nghi -= 1 / hoi; }
+  return nghi;
+}
+
 export function hasTarget(state, dir) {
   for (let i = 0; i < state.drones.length; i++) {
     const d = state.drones[i];
@@ -174,6 +198,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
   let events = [];
   let nextId = 1;
   let reloadElapsed = 0;
+  let nghiBan = 0;
   let finale = 0;
   let luotNham = 0;
   let theFire = 0;
@@ -299,8 +324,9 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     events.push({ type: 'waveStart', wave, boss: false });
   }
 
-  function start({ wave = 1, haiNguoi = false } = {}) {
+  function start({ wave = 1, haiNguoi = false, sung = null } = {}) {
     if (!Number.isInteger(wave) || wave < 1 || wave > BAN_CUOI) wave = 1;
+    if (coSung(sung)) state.sung = sung;
     const bang = SUNG[state.sung].bang;
     events = [];
     Object.assign(state, {
@@ -370,6 +396,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
 
     const vien = tinhPhat(state, dir);
     state.ammo--;
+    nghiBan = 0;
     anDan(state, state.sung, vien);
     if (state.ammo === 0) reload();
   }
@@ -407,9 +434,12 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
         if (dmg > cu.dmg) Object.assign(cu, { zone, dmg, x: v.x, y: v.y, z: v.z });
       }
     }
+    const lan = lanSang(state, tenSung, tim(dau.id));
+    for (const o of lan) dich.set(o, { mat: sung.lan.sat, zone: null, dmg: 1, x: o.x, y: o.y, z: o.z });
+    const tamNo = sung.tamNo ?? TAM_NO;
     if (sung.no) {
       for (const o of [...state.drones, ...state.bolts]) {
-        if (o.dead || dich.has(o) || o.type === 'dragon' || Math.hypot(o.x - dau.x, o.y - dau.y, o.z - dau.z) > TAM_NO + o.radius) continue;
+        if (o.dead || dich.has(o) || o.type === 'dragon' || Math.hypot(o.x - dau.x, o.y - dau.y, o.z - dau.z) > tamNo + o.radius) continue;
         dich.set(o, { mat: sung.no, zone: null, dmg: 1, x: o.x, y: o.y, z: o.z });
       }
     }
@@ -417,8 +447,9 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     const shot = { type: 'shot', hit: dich.size > 0, x: dau.x, y: dau.y, z: dau.z, ...cua(n) };
     if (tenSung !== 'truong') shot.sung = tenSung;
     if (vien.length > 1) shot.vien = vien.slice(1).map(v => [v.x, v.y, v.z]);
+    if (lan.length) shot.lan = lan.map(o => [o.x, o.y, o.z]);
     events.push(shot);
-    if (sung.no) events.push({ type: 'no', x: dau.x, y: dau.y, z: dau.z, tam: TAM_NO, ...cua(n) });
+    if (sung.no) events.push({ type: 'no', x: dau.x, y: dau.y, z: dau.z, tam: tamNo, ...cua(n), ...(tenSung === 'phao' ? {} : { sung: tenSung }) });
     if (!dich.size) {
       n.combo = 0;
       return;
@@ -642,6 +673,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
         events.push({ type: 'reloadEnd' });
       }
     }
+    nghiBan = hoiNang(state, dt, nghiBan);
     if (state.waveBreak > 0) {
       state.waveBreak = Math.max(0, state.waveBreak - dt);
       if (state.waveBreak === 0) spawnWave();

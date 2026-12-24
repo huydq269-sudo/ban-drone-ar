@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { createGame, hasTarget, laQuai, QUAI, SAN, SUNG } from '../js/core/game.js';
+import { createGame, hasTarget, khoCua, laQuai, QUAI, SAN, SUNG, TAY_BE } from '../js/core/game.js';
 
 function seeded() {
   let s = 0x98765432;
@@ -184,6 +184,7 @@ test('gun store: swapping is instant, fills the magazine, and is refused when it
     game.step(0.1);
     assert.equal(game.state.ammo, gun.bang);
   }
+  game.doiSung('phao');
   assert.equal(game.doiSung('phao'), false);
   assert.equal(game.doiSung('khong-co'), false);
   assert.equal(game.doiSung('constructor'), false);
@@ -623,6 +624,7 @@ test('main routes start and restart, guards storage, pans and vibrates on dragon
     const game = newGame();
     let over, frame;
     const ui = {
+      hero: 'do',
       on(name, fn) { handlers[name] = fn; },
       showScreen(name, data) { if (name === 'over') over = data; },
       handleEvent: noop, update: noop,
@@ -633,7 +635,7 @@ test('main routes start and restart, guards storage, pans and vibrates on dragon
       document: { getElementById: noop, querySelector: noop, addEventListener: noop,
         body: { append: noop }, createElement: () => ({ style: {}, setAttribute: noop }) },
       localStorage: { getItem: () => '20', setItem: (...args) => writes.push(args) },
-      createGame: () => game, hasTarget, laQuai, SUNG, KHO_SUNG: Object.keys(SUNG),
+      createGame: () => game, hasTarget, laQuai, SUNG, TAY_BE, khoCua,
       createKhoSung: () => ({ dangMo: false, dong: noop, mo: noop, khung: noop, chuanBi: noop, phim: () => false }),
       createDieuKhienDau: () => ({ khung: noop, suKien: () => false, hud: { dongKetQua: noop } }),
       createDoiMay: () => ({ dang: false, trongTran: false, phia: 1, phong: null, moBangLink: noop, choiLai: noop, roi: noop, dung: noop, tiep: noop, hud: noop, ghiKet: noop }), Vector3: Vector, Quaternion: Vector,
@@ -646,9 +648,13 @@ test('main routes start and restart, guards storage, pans and vibrates on dragon
     });
     await handlers.start();
     assert.equal(game.state.wave, wave);
+    assert.equal(game.state.sung, 'lua'); // be do vao tran voi cau lua
+    game.state.sung = 'may';
+    ui.hero = 'xanh';
     game.start({ wave: 2 });
     await handlers.restart();
     assert.equal(game.state.wave, wave);
+    assert.equal(game.state.sung, 'set'); // doi be thi ve canh tay cua be moi
     game.drainEvents = () => [
       ...['dragonBreath','dragonPart','dragonPhase'].map(type => ({ type, x: 3, y: 0, z: -4 })),
       { type: 'gameOver', won: wave === 3 },

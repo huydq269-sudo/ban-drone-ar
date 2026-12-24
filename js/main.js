@@ -1,5 +1,5 @@
 import { Vector3, Quaternion } from 'three';
-import { createGame, hasTarget, laQuai, KHO_SUNG, SUNG } from './core/game.js';
+import { createGame, hasTarget, laQuai, SUNG, TAY_BE, khoCua } from './core/game.js';
 import { createOrientation } from './core/orientation.js';
 import { createCamera } from './core/camera.js';
 import { createView } from './view/view.js';
@@ -126,7 +126,9 @@ function boot() {
 
   const dau = createDieuKhienDau({ view, audio, ui, video: document.getElementById('cam'), rung: vibrate });
 
-  const kho = createKhoSung({ rung: vibrate, chon: ten => doiSung(KHO_SUNG.indexOf(ten)) });
+  const kho = createKhoSung({ rung: vibrate, chon: ten => doiSung(ten) });
+  // Vao tran voi canh tay cua be dang chon. Doi sung giua tran thi tran sau van giu khau do, doi be thi ve canh tay be moi
+  let heroTran = null, sungGiu = null;
 
   // Tung nhip thay pin cua khau sung: keu, rung va nay man hinh dung luc
   view.onCue(cue => {
@@ -216,7 +218,8 @@ function boot() {
   function enterMatch(options) {
     view.reset();
     view.setAllySide?.(doi.phia);
-    game.start(options);
+    if (ui.hero !== heroTran) { heroTran = ui.hero; sungGiu = TAY_BE[heroTran]; }
+    game.start({ ...options, sung: sungGiu });
     orientation.beginMatch();
     orientationNotice = false;
     updateCamera(0);
@@ -297,9 +300,11 @@ function boot() {
     }
   }
 
-  /** so: vi tri trong kho (0..3), bo trong la khau ke tiep */
-  function doiSung(so = (KHO_SUNG.indexOf(state.sung) + 1) % KHO_SUNG.length) {
-    if (!game.doiSung(KHO_SUNG[so])) return;
+  /** Bo trong la khau ke tiep trong kho cua be dang choi */
+  function doiSung(ten) {
+    const ds = khoCua(ui.hero);
+    if (!game.doiSung(ten ?? ds[(ds.indexOf(state.sung) + 1) % ds.length])) return;
+    sungGiu = state.sung;
     fireCooldown = 0.3; // rut sung ra roi moi ban duoc
     vibrate(20);
     deliverEvents();
@@ -309,7 +314,7 @@ function boot() {
     if (state.phase !== 'playing' || state.guc) return;
     if (kho.dangMo) { kho.dong(); return; }
     stopControls();
-    kho.mo(state.sung);
+    kho.mo(state.sung, khoCua(ui.hero));
   }
 
   function fireUp() { firing = false; }
@@ -349,7 +354,7 @@ function boot() {
     if (event.code === 'Space') { event.preventDefault(); fireDown(); }
     else if (event.code === 'KeyR') { game.reload(); deliverEvents(); }
     else if (event.code === 'KeyQ') doiSung();
-    else if (/^Digit[1-4]$/.test(event.code)) doiSung(Number(event.code[5]) - 1);
+    else if (/^Digit[1-5]$/.test(event.code)) doiSung(khoCua(ui.hero)[Number(event.code[5]) - 1]);
     else if (event.code === 'Escape') pause();
   });
   window.addEventListener('keyup', event => {

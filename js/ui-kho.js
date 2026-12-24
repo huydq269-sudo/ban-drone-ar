@@ -5,11 +5,10 @@
 import { KHO_SUNG, SUNG } from './core/game.js';
 import { playIntroCue } from './audio.js';
 
-const N = KHO_SUNG.length;
-const MAU = { truong: '90, 240, 255', hoacai: '255, 154, 60', may: '104, 255, 142', phao: '200, 146, 255' };
+const MAU = { truong: '90, 240, 255', hoacai: '255, 154, 60', may: '104, 255, 142', phao: '200, 146, 255', set: '150, 255, 90', lua: '255, 112, 58' };
 const kep = (v, a, b) => Math.min(b, Math.max(a, v));
 /** Khau i dang lech bao nhieu o so voi giua man hinh, kho sung xep thanh vong tron */
-export const lech = (i, p, n = N) => (((i - p) % n) + n * 1.5) % n - n / 2;
+export const lech = (i, p, n = KHO_SUNG.length) => (((i - p) % n) + n * 1.5) % n - n / 2;
 /** Tha tay thi dung o khau nao: vt la toc do vuot, o moi giay */
 export const chot = (p, vt) => Math.round(p + kep(vt * 0.16, -0.9, 0.9));
 /** Ba thanh so, tinh tu so that trong SUNG, 0..1. Lay can bac hai cho khau yeu van thay vach, thu tu hon kem giu nguyen */
@@ -31,12 +30,12 @@ export function createKhoSung({ chon, rung = () => {} }) {
       <p class="kho-nhac">Vuốt ngang để xem, vuốt xuống để bỏ qua</p>
     </div>`;
   document.getElementById('btn-reload').before(goc);
-  const $ = (s) => goc.querySelector(s), khung = $('.kho-khung'), san = $('.kho-san'), nut = [...goc.querySelectorAll('.kho-sung')], vach = [...goc.querySelectorAll('.kho-so b')], chu = $('.kho-chu');
-  let mo = false, p = 0, dich = 0, vt = 0, giua = -1, cam = '', keo = null, xuong = 0, hen = 0, buocX = 240;
+  const $ = (s) => goc.querySelector(s), khung = $('.kho-khung'), san = $('.kho-san'), tatCa = [...goc.querySelectorAll('.kho-sung')], nhanDan = goc.querySelectorAll('.kho-so span')[2], vach = [...goc.querySelectorAll('.kho-so b')], chu = $('.kho-chu');
+  let mo = false, p = 0, dich = 0, vt = 0, giua = -1, cam = '', ds = KHO_SUNG, nut = tatCa, N = ds.length, keo = null, xuong = 0, hen = 0, buocX = 240;
 
   function hienChu(i) {
-    if (i === giua) return; const dau = giua < 0; giua = i; const k = KHO_SUNG[i], s = SUNG[k];
-    goc.style.setProperty('--mau', MAU[k]); $('.kho-ten').textContent = s.ten; $('.kho-ta').textContent = s.ta;
+    if (i === giua) return; const dau = giua < 0; giua = i; const k = ds[i], s = SUNG[k];
+    goc.style.setProperty('--mau', MAU[k]); $('.kho-ten').textContent = s.ten; $('.kho-ta').textContent = s.ta; nhanDan.textContent = s.hoi ? 'NĂNG LƯỢNG' : 'BĂNG ĐẠN';
     $('.kho-moi').textContent = k === cam ? 'ĐANG CẦM' : 'CHẠM ĐỂ LẤY'; goc.classList.toggle('la-dang-cam', k === cam);
     thanh(k).forEach((v, j) => { vach[j].style.transform = `scaleX(${Math.max(0.1, v).toFixed(3)})`; });
     nut.forEach((n, j) => n.classList.toggle('la-giua', j === i));
@@ -52,18 +51,20 @@ export function createKhoSung({ chon, rung = () => {} }) {
   }
   const doCo = () => { buocX = kep(san.clientWidth * 0.57, 150, 330); };
 
-  function het() { goc.hidden = true; goc.classList.remove('is-dong', 'is-lay', 'is-mo'); document.body.classList.remove('dang-chon-sung'); nut.forEach((n) => n.classList.remove('la-lay')); }
+  function het() { goc.hidden = true; goc.classList.remove('is-dong', 'is-lay', 'is-mo'); document.body.classList.remove('dang-chon-sung'); tatCa.forEach((n) => n.classList.remove('la-lay')); }
   function dong(ngay = false) {
     if (!mo && !(ngay && !goc.hidden)) return; const tuMo = mo; mo = false; keo = null; clearTimeout(hen);
     if (ngay) return het();
     if (tuMo) playIntroCue('boSung'); goc.classList.add('is-dong'); hen = setTimeout(het, 170);
   }
   function lay(i) {
-    if (!mo) return; const k = KHO_SUNG[i]; if (k === cam) return dong();
+    if (!mo) return; const k = ds[i]; if (k === cam) return dong();
     mo = false; keo = null; clearTimeout(hen); nut[i].classList.add('la-lay'); goc.classList.add('is-lay'); hen = setTimeout(het, 260); chon(k);
   }
-  function moRa(ten) {
-    clearTimeout(hen); het(); cam = ten; giua = -1; p = dich = Math.max(0, KHO_SUNG.indexOf(ten)); vt = xuong = 0; keo = null; mo = true;
+  /** kho: cac khau duoc hien, theo thu tu (canh tay cua be dang choi roi toi bon khau sung) */
+  function moRa(ten, kho = KHO_SUNG) {
+    clearTimeout(hen); het(); ds = kho; N = ds.length; nut = ds.map((k) => tatCa.find((n) => n.dataset.sung === k)); tatCa.forEach((n) => { n.hidden = !nut.includes(n); });
+    cam = ten; giua = -1; p = dich = Math.max(0, ds.indexOf(ten)); vt = xuong = 0; keo = null; mo = true;
     document.body.classList.add('dang-chon-sung'); goc.hidden = false; doCo(); hienChu(p); xep(); void goc.offsetWidth; goc.classList.add('is-mo'); playIntroCue('moSung');
   }
 
@@ -92,7 +93,7 @@ export function createKhoSung({ chon, rung = () => {} }) {
 
   return {
     /** Nap san anh luc vao tran, khoi cho khi bam nut */
-    chuanBi() { nut.forEach((n) => { const a = n.firstElementChild; if (!a.src) { a.src = `./assets/kho-${n.dataset.sung}.webp`; a.decode?.().catch(() => {}); } }); },
+    chuanBi() { tatCa.forEach((n) => { const a = n.firstElementChild; if (!a.src) { a.src = `./assets/kho-${n.dataset.sung}.webp`; a.decode?.().catch(() => {}); } }); },
     mo: moRa, dong,
     phim(ma) {
       if (!mo) return false;
