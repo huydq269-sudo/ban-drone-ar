@@ -7,6 +7,7 @@ import { createFXManager } from './fx.js';
 import { createDongDoi } from './dong-doi.js';
 import { createQuai } from './quai.js';
 import { createDoiThu } from './doi-thu.js';
+import { createChuong } from './chuong.js';
 import { laQuai } from '../core/game.js';
 
 const _nong = new THREE.Vector3();
@@ -39,7 +40,7 @@ export function createView(canvas) {
 
   let baoNhip = null;
   const gun = createGun(kit, (ten) => baoNhip?.(ten)); camera.add(gun.root);
-  const dan = createDroneManager(scene, kit), fx = createFXManager(scene, kit), longThan = createDragon(scene, kit), dangBay = new Map(), dongDoi = createDongDoi(scene, kit), quai = createQuai(scene, kit), dsQuai = []; let rongChet = 0;
+  const dan = createDroneManager(scene, kit), fx = createFXManager(scene, kit), longThan = createDragon(scene, kit), dangBay = new Map(), dongDoi = createDongDoi(scene, kit), quai = createQuai(scene, kit), dsQuai = [], chuong = createChuong(scene, kit, { no: fx.spawnNo }); let rongChet = 0;
   let sanSang = false, dau = 0, elapsed = 0, aspect = 1, rong = 360, cao = 640, fovGoc = RONG, zoom = 0;
 
   function datFov(menu) {
@@ -97,7 +98,7 @@ export function createView(canvas) {
     dan.commit(); quai.update(dsQuai, camera, dt, elapsed);
     if (rong3) longThan.update(rong3, camera, dt, elapsed); else if (rongChet > 0 && !menu) { rongChet -= dt; longThan.update(null, camera, dt, elapsed); } else if (longThan.root.visible) longThan.hide();
     fx.nhanRong(rong3, dt);
-    fx.syncBolts(menu ? null : state.bolts, dt, camera); if (state) gun.update(state, dt, camera); fx.update(dt); dongDoi.update(dt, menu ? null : state?.ban ?? null, camera); veKhien(dt, menu);
+    fx.syncBolts(menu ? null : state.bolts, dt, camera); if (state) gun.update(state, dt, camera); chuong.update(dt); fx.update(dt); dongDoi.update(dt, menu ? null : state?.ban ?? null, camera); veKhien(dt, menu);
     renderer.render(scene, camera);
   }
 
@@ -124,8 +125,8 @@ export function createView(canvas) {
   function handleEvent(ev) {
     if (!ev?.type) return; const co = Number.isFinite(ev.x); longThan.handleEvent(ev); quai.handleEvent(ev);
     switch (ev.type) {
-      case 'shot': gun.triggerShot(ev); if (co) { gun.getMuzzleWorldPosition(_nong); fx.spawnTracer(_nong, ev.x, ev.y, ev.z, Boolean(ev.hit), ev.sung === 'phao'); for (const [x, y, z] of ev.vien ?? []) fx.spawnTracer(_nong, x, y, z, false); } break;
-      case 'no': if (co) fx.spawnNo(ev.x, ev.y, ev.z, ev.tam); break;
+      case 'shot': gun.triggerShot(ev); if (co) { gun.getMuzzleWorldPosition(_nong); if (ev.sung === 'set') { chuong.set(_nong, ev.x, ev.y, ev.z, ev.lan ?? (ev.hit ? [] : null)); if (ev.hit) fx.spawnSet(ev.x, ev.y, ev.z, ev.lan); break; } if (ev.sung === 'lua') break; /* cau lua ve o su kien 'no' ngay sau */ fx.spawnTracer(_nong, ev.x, ev.y, ev.z, Boolean(ev.hit), ev.sung === 'phao'); for (const [x, y, z] of ev.vien ?? []) fx.spawnTracer(_nong, x, y, z, false); } break;
+      case 'no': if (co && ev.sung === 'lua' && !ev.ban) { gun.getMuzzleWorldPosition(_nong); chuong.lua(_nong, ev.x, ev.y, ev.z, ev.tam ?? 2.4); } else if (co) fx.spawnNo(ev.x, ev.y, ev.z, ev.tam); break;
       case 'banShot': if (co) dongDoi.ban(ev.x, ev.y, ev.z); break;
       case 'empty': gun.triggerEmpty(); break;
       case 'droneHit': { if (co) fx.spawnHitSparks(ev.x, ev.y, ev.z, Math.min(1, Math.hypot(ev.x, ev.y, ev.z) / 8)); const e = dangBay.get(ev.id); if (e) e.hitJolt = 1; if (co && ev.crit && !ev.ban) fx.spawnCrit(ev.x, ev.y, ev.z, ev.dmg); break; }
@@ -141,7 +142,7 @@ export function createView(canvas) {
     }
   }
 
-  function reset() { dangBay.clear(); rongChet = 0; longThan.hide(); fx.reset(); gun.reset(); dongDoi.reset(); quai.reset(); dichMan = null; doiThu?.reset(); }
+  function reset() { dangBay.clear(); rongChet = 0; longThan.hide(); fx.reset(); chuong.reset(); gun.reset(); dongDoi.reset(); quai.reset(); dichMan = null; doiThu?.reset(); }
   const info = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, pixelRatio: renderer.getPixelRatio() });
 
   // Lop trong suot hai mat: ve mot luot. Mac dinh three.js ve hai luot va dich lai shader moi khung hinh

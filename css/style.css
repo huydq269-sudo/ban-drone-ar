@@ -371,6 +371,13 @@ strong { font-variant-numeric: tabular-nums; }
   transition: opacity 0.09s ease, transform 0.16s cubic-bezier(0.2, 1.8, 0.4, 1);
 }
 .ammo-bullets i.spent { opacity: 0.2; transform: translateX(9px) scaleX(0.7); }
+/* Canh tay cua hai be: thanh nang luong thay cho vien dan */
+.ammo-column[data-sung="set"] .ammo-bullets { color: #8dff4a; }
+.ammo-column[data-sung="lua"] .ammo-bullets { color: #ff8a3c; }
+.ammo-column[data-sung="set"] .ammo-title { color: #b4ff7d; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9), 0 0 12px rgba(110, 255, 60, 0.6); }
+.ammo-column[data-sung="lua"] .ammo-title { color: #ffb070; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9), 0 0 12px rgba(255, 110, 30, 0.6); }
+.ammo-column[data-sung="set"] i, .ammo-column[data-sung="lua"] i { background: currentColor; border-radius: 2px; transform-origin: right center; }
+.ammo-column[data-sung="set"] i.spent, .ammo-column[data-sung="lua"] i.spent { transform: none; }
 .ammo-column.is-low .ammo-title, .ammo-column.is-low .ammo-count { color: var(--orange-bright); text-shadow: 0 2px 6px rgba(0, 0, 0, 0.92), 0 0 12px rgba(255, 140, 32, 0.78); }
 .ammo-column.is-low .ammo-bullets { color: var(--orange); }
 .ammo-column.is-empty { animation: shake 0.24s linear; }

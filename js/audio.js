@@ -2054,7 +2054,23 @@ export function createAudio() {
   // Moi khau mot giong: cao do, am luong, va tieng tram them duoi cung
   const QUAI_NOTE = { bo: 260, nhen: 210, coc: 180, rua: 120 };
   const GIONG = { truong: [1, 1, 0], hoacai: [0.74, 1, 0.5], may: [1.22, 0.72, 0], phao: [0.56, 1, 0.8] };
+  /** Chuong cua hai canh tay: set la tieng phong dien lep bep kem am day, lua la tieng phut lua phu len roi thut. Khong dung am huyt kieu laser */
+  function playChuong(sung) {
+    const r = 0.92 + Math.random() * 0.16;
+    if (sung === 'set') {
+      playNoise(masterGain, 6200 * r, 2300 * r, 0.9, 0.05, 0.55);
+      playNoise(masterGain, 3100 * r, 5200 * r, 2.4, 0.035, 0.34, 0.03 + Math.random() * 0.02);
+      playTone(masterGain, 'sawtooth', 118 * r, 74 * r, 0.09, 0.15, 0, 900);
+      playTone(masterGain, 'sine', 92, 44, 0.1, 0.3, 0, 0);
+    } else {
+      playNoise(masterGain, 260 * r, 1500 * r, 0.7, 0.24, 0.6);
+      playNoise(masterGain, 1900 * r, 520 * r, 0.8, 0.16, 0.26, 0.02);
+      playTone(masterGain, 'sine', 150 * r, 42, 0.24, 0.6, 0, 0);
+    }
+  }
+
   function playShot(sung = 'truong') {
+    if (sung === 'set' || sung === 'lua') return playChuong(sung);
     const [cao, to, tram] = GIONG[sung] ?? GIONG.truong;
     // Chon bien the da tinh san, tranh lap lai lien tiep
     const ready = [];

@@ -232,6 +232,8 @@ export function createFXManager(scene, kit) {
   function spawnQuaiNo(x, y, z, loai) { const mau = MAU_QUAI[loai], k = (loai === 'rua' ? 1.4 : 1) * Math.min(1, 0.35 + Math.hypot(x, y, z) / 14); chopNo(x, y, z, 1.1 * k, 0.18, mau); vongXung(x, y, z, 1.7 * k, 0.3, mau); banLua(x, y, z, 10, 4.4 * k, mau, 0.9 * k); }
   /** Dai bac no: vong lua lan rong dung bang tam sat thuong */
   function spawnNo(x, y, z, tam = 2) { chopNo(x, y, z, tam * 1.9, 0.3, '#ff9a3a'); vongXung(x, y, z, tam * 2, 0.4, '#ffd9a0'); banLua(x, y, z, 26, 8, '#ff9a3a', 1.4); vangManh(x, y, z, 10, 5, 1.2); }
+  /** Tia set trung: chop xanh o con trung va o tung con bi giat lan */
+  function spawnSet(x, y, z, lan) { for (const [a, b, c] of [[x, y, z], ...(lan ?? [])]) { const k = Math.min(1, Math.hypot(a, b, c) / 8); chopNo(a, b, c, 0.8 * k + 0.12, 0.13, '#8dff4a'); banLua(a, b, c, 3, 3.4 * k, '#b6ff5c', 0.8 * k); } }
   function spawnBoltPop(x, y, z) { chopNo(x, y, z, 0.95, 0.16, '#ff4038'); vongXung(x, y, z, 1.6, 0.26, '#ff6a5c'); banLua(x, y, z, 9, 4, '#ff4038'); }
   function spawnEnemyMuzzle(x, y, z, k = 1) { chopNo(x, y, z, k, 0.15, '#ff4038'); banLua(x, y, z, 4, 2.6 * k, '#ff4038', k); }
 
@@ -271,5 +273,5 @@ export function createFXManager(scene, kit) {
     tuoiRong = 0;
     for (const x of [luaMesh, manhMesh, danLoi, danQuang, danNen, danLua]) chot(x, 0);
   }
-  return { spawnTracer, syncBolts, spawnHitSparks, spawnDroneExplosion, spawnQuaiNo, spawnNo, spawnBoltPop, spawnEnemyMuzzle, spawnScore, spawnCrit, nhanRong, update, reset };
+  return { spawnTracer, syncBolts, spawnHitSparks, spawnDroneExplosion, spawnQuaiNo, spawnNo, spawnSet, spawnBoltPop, spawnEnemyMuzzle, spawnScore, spawnCrit, nhanRong, update, reset };
 }

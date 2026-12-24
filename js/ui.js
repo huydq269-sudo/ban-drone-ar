@@ -889,7 +889,16 @@ export function createUI() {
 
     // Luc thay pin: so dan ve 0 khi pin cu roi ra, roi day len tung vien khi khoang loi sang lai (khop voi gun-model.js)
     const reloadT = Math.max(0, Math.min(1, state.reloadT || 0));
-    const shown = !reloading || reloadT < 0.18 ? ammo : Math.round(magSize * Math.max(0, Math.min(1, (reloadT - 0.67) / 0.19)));
+    const chuong = Boolean(SUNG[state.sung]?.hoi); // canh tay: nang luong day len deu, khong co pin roi ra lap vao
+    const shown = !reloading || (reloadT < 0.18 && !chuong) ? ammo : Math.round(magSize * (chuong ? reloadT : Math.max(0, Math.min(1, (reloadT - 0.67) / 0.19))));
+    if (state.sung !== cache.sung) {
+      cache.sung = state.sung;
+      if (ammoBlock) {
+        ammoBlock.dataset.sung = state.sung || '';
+        const ten = ammoBlock.querySelector('.ammo-title');
+        if (ten) ten.textContent = { set: 'SÉT', lua: 'LỬA' }[state.sung] ?? 'ĐẠN';
+      }
+    }
 
     const lowAmmo = shown <= Math.max(1, Math.ceil(magSize * 0.25) - 1);
     if (magSize !== cache.magSize) {

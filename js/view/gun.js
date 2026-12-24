@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildGun } from './gun-model.js';
 import { buildHands } from './hands.js';
+import { createCanhTay, LA_TAY } from './canh-tay.js';
 import { bakePart, mergeGeometries } from './geom.js';
 
 // Man doc doc len ~20 do (-0.35 rad) nhu anh mau, dau nong o ~37-40% be ngang man hinh, khong che tam
@@ -30,7 +31,7 @@ const NGANG = {
   traiNap: [-0.24, -0.82, -1.1],
   phaiNap: [0.56, -0.80, -1.1],
 };
-const SUNG_HOP_LE = { truong: true, hoacai: true, may: true, phao: true };
+const SUNG_HOP_LE = { truong: true, hoacai: true, may: true, phao: true, ...LA_TAY };
 const THONG_SO_BAN = {
   truong: { giat: 1.0, chopW: 0.40, chopH: 0.40, quang: 0.30, mau: 0xff7a1e, tim: false, khoi: 1.0, vo: true, voScale: 1.0, voY: 1.0, voHot: 0xffe48a, voCool: 0xd69f38 },
   hoacai: { giat: 1.6, chopW: 0.64, chopH: 0.40, quang: 0.46, mau: 0xff6210, tim: false, khoi: 1.35, vo: true, voScale: 1.42, voY: 1.05, voHot: 0xff3b28, voCool: 0xb8100c },
@@ -143,6 +144,8 @@ export function createGun(kit, onCue) {
   const kT = [0, 0, 0];
   const kP = [0, 0, 0];
   root.add(sung.group);
+  const canhTay = createCanhTay(kit), oTay = {}, datSung = (ten) => { if (!LA_TAY[ten]) sung.datSung(ten); };
+  root.add(canhTay.root);
 
   const flashTex = [taoAnhLua(0, false), taoAnhLua(1, false), taoAnhLua(2, false)];
   const flashTimTex = [taoAnhLua(0, true), taoAnhLua(1, true), taoAnhLua(2, true)];
@@ -300,12 +303,12 @@ export function createGun(kit, onCue) {
       sungHienTai = sungHienThi = mucTieu;
       dangDoi = false;
       doiT = 0;
-      sung.datSung(mucTieu);
+      datSung(mucTieu);
     } else if (mucTieu !== sungHienTai) {
       if (dangNapTruoc) {
         sung.huyNap();
         sungHienTai = sungHienThi = mucTieu;
-        sung.datSung(mucTieu);
+        datSung(mucTieu);
         dangDoi = false;
         doiT = 0;
         chop = 0;
@@ -334,7 +337,7 @@ export function createGun(kit, onCue) {
       } else if (doiT < DOI_TONG) {
         if (sungHienThi !== sungHienTai) {
           sungHienThi = sungHienTai;
-          sung.datSung(sungHienThi);
+          datSung(sungHienThi);
         }
         const u = (doiT - DOI_HA) / (DOI_TONG - DOI_HA);
         const e = 1 - (1 - u) ** 3;
@@ -346,7 +349,7 @@ export function createGun(kit, onCue) {
         doiT = 0;
         if (sungHienThi !== sungHienTai) {
           sungHienThi = sungHienTai;
-          sung.datSung(sungHienThi);
+          datSung(sungHienThi);
         }
       }
     }
@@ -363,10 +366,14 @@ export function createGun(kit, onCue) {
     lacX *= tat;
     lacY *= tat;
 
+    const laTay = Boolean(LA_TAY[sungHienThi]);
+    sung.group.visible = !laTay;
+    canhTay.root.visible = laTay;
     const nap = !dangDoi && state.reloading ? kep(state.reloadT || 0, 0, 1) : null;
     dangNapTruoc = Boolean(state.reloading) && !dangDoi;
-    const w = sung.reloadPose(nap);
-    const ban = !dangDoi && chop > 0.02 && !(nap > 0.1);
+    if (laTay) canhTay.update(dts, Object.assign(oTay, { sung: sungHienThi, doc: bo === DOC, lechX, ngam, lacX, lacY, khung, dau, doiY, doiZ, doiRotZ, dan: (state.ammo || 0) / (state.magSize || 20), nap }));
+    const w = laTay ? 0 : sung.reloadPose(nap);
+    const ban = !laTay && !dangDoi && chop > 0.02 && !(nap > 0.1);
     const g = sung.group;
     const p = bo.pos;
     const r = bo.rot;
@@ -375,7 +382,7 @@ export function createGun(kit, onCue) {
     const rung = Math.sin(time * 46) * dau;
 
     g.position.set(
-      mix(p[0] + lechX + bo.ngam[0] * ngam + lacX, n[0] + lechX * 0.4, w) + (THONG_SO_BAN[sungHienThi].sang ?? 0), // nong sung may dai, dich sang phai cho dau nong nam gan duoi tam
+      mix(p[0] + lechX + bo.ngam[0] * ngam + lacX, n[0] + lechX * 0.4, w) + (THONG_SO_BAN[sungHienThi]?.sang ?? 0), // nong sung may dai, dich sang phai cho dau nong nam gan duoi tam
       mix(p[1] + bo.ngam[1] * ngam + lacY - khung * 0.012, n[1], w) - dau * 0.02 + doiY,
       mix(p[2], n[2], w) + khung * 0.03 + doiZ
     );
@@ -385,7 +392,7 @@ export function createGun(kit, onCue) {
       mix(r[2], nr[2], w) + rung * 0.04 - lacX * 0.65 + doiRotZ,
       'YXZ'
     );
-    sung.update(dts, time, {
+    if (!laTay) sung.update(dts, time, {
       firing: ban,
       ads: state.aiming,
       dan: (state.ammo || 0) / (state.magSize || 20),
@@ -404,7 +411,7 @@ export function createGun(kit, onCue) {
     treObj.x = treX;
     treObj.z = treZ;
     treObj.dz = treDz;
-    tay.update(nap, kT, kP, coPull, treObj);
+    if (!laTay) tay.update(nap, kT, kP, coPull, treObj);
 
     const tb = THONG_SO_BAN[sungBan] || THONG_SO_BAN.truong;
     chop1.visible = chop2.visible = ban;
@@ -479,8 +486,9 @@ export function createGun(kit, onCue) {
     const ten = ev && SUNG_HOP_LE[ev.sung] ? ev.sung : sungHienTai;
     if (!dangDoi && ten !== sungHienThi) {
       sungHienTai = sungHienThi = ten;
-      sung.datSung(ten);
+      datSung(ten);
     }
+    if (LA_TAY[ten]) { canhTay.ban(ten); chop = 0.5; return; } // chuong tu ve o chuong.js, khong khoi khong vo dan
     const tb = THONG_SO_BAN[ten];
     sungBan = ten;
     chop = 1;
@@ -557,7 +565,7 @@ export function createGun(kit, onCue) {
     triggerHitFlinch() {
       dau = 1;
     },
-    getMuzzleWorldPosition: (v) => sung.muzzlePoint.getWorldPosition(v),
+    getMuzzleWorldPosition: (v) => (LA_TAY[sungHienThi] ? canhTay.nong : sung.muzzlePoint).getWorldPosition(v),
     reset() {
       chop = khung = dau = lacX = lacY = ngam = coPull = treX = treZ = treDz = 0;
       shotIdx = 0;
@@ -568,6 +576,7 @@ export function createGun(kit, onCue) {
       dangNapTruoc = false;
       sungHienTai = sungHienThi = sungBan = 'truong';
       sung.resetState();
+      canhTay.reset();
       sung.datSung('truong');
       for (let i = 0; i < N_KHOI; i++) khois[i].tuoi = 9;
       for (let i = 0; i < N_VO; i++) vos[i].tuoi = 9;
