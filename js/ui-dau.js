@@ -30,13 +30,13 @@ export function createDauHUD() {
     ghi('so', state.diem.join(' : '), (v) => { so.textContent = v; });
     ghi('cham', state.diem.join(), () => { minh.cham.forEach((c, i) => c.classList.toggle('is-on', i < state.diem[0])); ban.cham.forEach((c, i) => c.classList.toggle('is-on', i < state.diem[1])); });
     // Khung bam theo nguoi: chi doi transform, bon goc nam yen trong khung cua no
-    const thay = dich.thay && state.buoc !== 'het'; mo = Math.max(0, Math.min(1, mo + (thay ? dt / 0.08 : -dt / 0.3)));
+    const thay = dich.thay && state.doiThu.hp > 0 && state.buoc !== 'het'; mo = Math.max(0, Math.min(1, mo + (thay ? dt / 0.08 : -dt / 0.3)));
     if (thay) { const k = coCho ? 1 - Math.exp(-dt * 22) : 1; x += (dich.x - x) * k; y += (dich.y - y) * k; rong += (dich.rong - rong) * k; cao += (dich.cao - cao) * k; coCho = true; } else if (mo === 0) coCho = false;
     ghi('mo', mo.toFixed(2), (v) => { khungNguoi.style.opacity = v; });
     if (mo > 0) {
       const r = Math.max(44, rong) / 2, c = Math.max(60, cao) / 2; khungNguoi.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
       gocK.forEach((g, i) => { g.style.transform = `translate3d(${(i % 2 ? r - 18 : -r).toFixed(1)}px, ${(i > 1 ? c - 18 : -c).toFixed(1)}px, 0)`; });
-      const tren = Math.max(-c - 20, 118 - y); the.style.transform = `translate3d(-50%, ${tren.toFixed(1)}px, 0)`; // nguoi dung sat may thi thanh giap van nam trong man hinh, duoi bang diem
+      const tren = Math.max(-c - 20, (window.innerHeight < 540 ? 64 : 122) - y); the.style.transform = `translate3d(-50%, ${tren.toFixed(1)}px, 0)`; // nguoi dung sat may thi thanh giap van nam trong man hinh, duoi bang diem
     }
     ghi('trung', Boolean(dich.trung), (v) => khungNguoi.classList.toggle('is-trung', v));
     ghi('mau', Math.round(state.doiThu.hp), (v) => { theMau.style.transform = `scaleX(${Math.max(0, v) / state.doiThu.maxHp})`; });

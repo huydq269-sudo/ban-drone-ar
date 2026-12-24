@@ -13,14 +13,14 @@
 .dau-cham i.is-on { background: currentColor; opacity: 1; box-shadow: 0 0 8px currentColor; }
 .dau-so { font-size: 27px; font-weight: 800; line-height: 1; color: #fff; white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: var(--shadow-hard); }
 
-.dau-khung { position: absolute; left: 0; top: 0; width: 0; height: 0; color: #ff7a4c; will-change: transform, opacity; }
+.dau-khung { position: absolute; left: 0; top: 0; width: 0; height: 0; color: #ff253f; will-change: transform, opacity; }
 .dau-goc { position: absolute; left: 0; top: 0; width: 18px; height: 18px; border: 0 solid currentColor; filter: drop-shadow(0 0 3px rgba(20, 4, 0, 0.9)); }
 .dau-goc.tl { border-width: 3px 0 0 3px; } .dau-goc.tr { border-width: 3px 3px 0 0; } .dau-goc.bl { border-width: 0 0 3px 3px; } .dau-goc.br { border-width: 0 3px 3px 0; }
-.dau-khung.is-trung { color: #ffd45e; }
-.dau-khung.is-trung .dau-goc { filter: drop-shadow(0 0 6px rgba(255, 170, 40, 0.95)); }
+.dau-khung.is-trung { color: #ff3849; }
+.dau-khung.is-trung .dau-goc { filter: drop-shadow(0 0 6px rgba(255, 14, 37, 0.95)); }
 .dau-the { position: absolute; left: 0; top: 0; }
-.dau-the .slim-bar { width: 96px; height: 8px; margin: 0; border: 1px solid rgba(255, 220, 200, 0.55); background: rgba(24, 6, 2, 0.72); }
-.dau-the .slim-bar-fill { background: linear-gradient(90deg, #ff4a2c, #ffae5e); transition-duration: 0.12s; }
+.dau-the .slim-bar { width: 76px; height: 6px; margin: 0; border: 1px solid rgba(255, 220, 200, 0.55); background: rgba(24, 6, 2, 0.72); }
+.dau-the .slim-bar-fill { background: linear-gradient(90deg, #ff143a, #ff6868); transition-duration: 0.12s; }
 
 .dau-chu { position: absolute; left: 50%; top: 27%; width: 92%; transform: translate(-50%, -50%) scale(0.86); display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; opacity: 0; transition: opacity 0.14s ease, transform 0.18s cubic-bezier(0.2, 1.5, 0.4, 1); }
 .dau-chu.is-hien { opacity: 1; transform: translate(-50%, -50%); }
