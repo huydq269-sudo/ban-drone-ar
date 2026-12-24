@@ -78,7 +78,7 @@ const SHIELD_FRAG = `
     vec3 colCyan = vec3(0.14, 0.96, 1.0);
     vec3 colAmber = vec3(1.0, 0.58, 0.14);
     vec3 colRed = vec3(1.0, 0.22, 0.12);
-    vec3 baseCol = mix(colCyan, mix(colAmber, colRed, lowWarn), 1.0 - smoothstep(0.28, 0.68, uHp));
+    vec3 baseCol = mix(colCyan, mix(colAmber, colRed, lowWarn), 1.0 - smoothstep(0.495, 0.505, uHp));
 
     // Anh dau-khien.webp da tach nen den: do trong cua anh chinh la do sang cua net ve luc giac
     float net = texture2D(uMap, vUv).a;
@@ -497,7 +497,7 @@ export function createDoiThu(scene, kit) {
 
   function hitColor(ra) {
     if (hpCur <= 0.35) return ra.copy(_red);
-    if (hpCur <= 0.65) return ra.copy(_amber);
+    if (hpCur <= 0.5) return ra.copy(_amber);
     return ra.copy(_cyan);
   }
 
