@@ -2271,7 +2271,7 @@ export function createAudio() {
   }
 
   // Tieng canh cua con quai gan nhat: hai vong lap chay san, chi doi to nho, trai phai va cao do
-  const NHIP_CANH = { doi: 1.3, rongcon: 0.78, bocanh: 0.62, ong: 1 };
+  const NHIP_CANH = { dragon: 0.46, doi: 1.3, rongcon: 0.78, bocanh: 0.62, ong: 1 };
   let canh = null, canhLuc = 0;
   /** loai: ma quai hoac null (im). xa: met. pan: -1 trai, 1 phai. roi: met/giay, am la dang lao toi */
   function vayCanh(loai, xa = 0, pan = 0, roi = 0) {

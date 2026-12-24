@@ -72,22 +72,54 @@ const ZONES = [
 ];
 
 /** Rong bay so 8 truoc mat. rong: lech trai phai toi da (rad), nhip: toc do bay. Do cao va khoang cach tinh bang met. */
-const BAY_RONG = { 1: { rong: 0.5, nhip: 0.6 }, 2: { rong: 0.6, nhip: 0.62 }, 3: { rong: 0.68, nhip: 0.68 } };
+const BAY_RONG = { 1: { rong: 0.8, nhip: 0.56, vong: 8 }, 2: { rong: 0.9, nhip: 0.58, vong: 7.4 }, 3: { rong: 1, nhip: 0.62, vong: 6.8 } };
+/** Mot vong qua dau nguoi choi: [phan duong da di, lech ngang, ra truoc, do cao] (met). Hai dau la cho rong dang luon truoc mat. */
+const DUONG_VONG = [[0], [0.103, -0.4, 5.6, 2.6], [0.24, -1.9, 0, 4.7], [0.378, -0.8, -6, 4], [0.536, 6, -5.5, 2.9], [0.712, 9.3, 1.5, 2.3], [1]];
 const CAO_RONG = 2.3;        // do cao giua duong bay
 const BO_NHAO = 3.2;         // giay cho mot cu bo nhao sau khi phun lua
 
+/** Diem (x, y, z) tren minh rong doi ra cho dung trong phong: nghieng canh, cui xuong nhin nguoi choi, roi quay mat. */
+export function diemRong(d, x, y, z, ra) {
+  const cn = Math.cos(d.nghieng || 0), sn = Math.sin(d.nghieng || 0), cu = Math.cos(d.cui || 0), su = Math.sin(d.cui || 0), c = Math.cos(d.facing || 0), s = Math.sin(d.facing || 0);
+  const ngang = x * cn - y * sn, cao = x * sn + y * cn, truoc = cao * su + z * cu;
+  ra.x = d.x + ngang * c + truoc * s;
+  ra.y = d.y + cao * cu - z * su;
+  ra.z = d.z - ngang * s + truoc * c;
+  return ra;
+}
+
+/** Rong luon quay mat ve nguoi choi, ke ca luc o tren dau. */
+export function nhinNguoi(d) {
+  d.facing = Math.atan2(-d.x, -d.z);
+  d.cui = Math.atan2(d.y, Math.hypot(d.x, d.z));
+}
+
+/** Cho cua rong tren vong qua dau, u tu 0 den 1; (x, y, z) la cho dang luon, ben la 1 hoac -1. */
+function choVong(u, ben, x, y, z, ra) {
+  const xa = Math.hypot(x, z), fx = x / xa, fz = z / xa, n = DUONG_VONG.length - 1;
+  const lay = (i, k) => (i > 0 && i < n ? DUONG_VONG[i][k + 1] * (k ? 1 : ben) : k === 0 ? 0 : k === 1 ? xa : y);
+  let i = 0;
+  while (i < n - 1 && u > DUONG_VONG[i + 1][0]) i++;
+  const a = DUONG_VONG[i][0], h = DUONG_VONG[i + 1][0] - a, t = (u - a) / h, t2 = t * t, t3 = t2 * t;
+  const doc = (j, k) => { const p = Math.max(0, j - 1), q = Math.min(n, j + 1); return (lay(q, k) - lay(p, k)) / (DUONG_VONG[q][0] - DUONG_VONG[p][0]); };
+  const tai = (k) => (2 * t3 - 3 * t2 + 1) * lay(i, k) + (t3 - 2 * t2 + t) * h * doc(i, k) + (3 * t2 - 2 * t3) * lay(i + 1, k) + (t3 - t2) * h * doc(i + 1, k);
+  const ngang = tai(0), truoc = tai(1);
+  ra.x = truoc * fx - ngang * fz;
+  ra.y = tai(2);
+  ra.z = truoc * fz + ngang * fx;
+  return ra;
+}
+
+const diem = { x: 0, y: 0, z: 0 };
+
 function dragonDistance(dir, d, result) {
   if (d.dead) return Infinity;
-  const c = Math.cos(d.facing), s = Math.sin(d.facing), cn = Math.cos(d.nghieng), sn = Math.sin(d.nghieng);
   let best = Infinity, damage = 0;
   for (let i = 0; i < ZONES.length; i++) {
     const zone = ZONES[i];
     const dmg = zone.wing && !d.wings[zone.wing] ? 1 : zone.dmg;
     if (dmg < damage) continue;
-    const ngang = zone.x * cn - zone.y * sn;
-    const x = d.x + ngang * c + zone.z * s;
-    const y = d.y + zone.x * sn + zone.y * cn;
-    const z = d.z - ngang * s + zone.z * c;
+    const { x, y, z } = diemRong(d, zone.x, zone.y, zone.z, diem);
     const t = dir.x * x + dir.y * y + dir.z * z;
     const h2 = zone.radius ** 2 - (x*x + y*y + z*z - t*t);
     if (t <= 0 || h2 < 0) continue;
@@ -232,8 +264,8 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
       phase: rng() * Math.PI * 2, cooldown: 2.5 + rng() * 3,
     };
     if (type === 'dragon') {
-      Object.assign(drone, { y: CAO_RONG, facing: 0, nghieng: 0, phase: 1, stagger: 0, wings: { L: 1, R: 1 } });
-      Object.assign(motion, { bay: 0, da: 0, rong: BAY_RONG[1].rong, bo: 0, gan: 0, sut: 0, cho: 1.8, cooldown: breathDelay(1), weakDamage: 0, remaining: 0, interval: 0 });
+      Object.assign(drone, { y: CAO_RONG, facing: 0, cui: 0, nghieng: 0, phase: 1, stagger: 0, wings: { L: 1, R: 1 } });
+      Object.assign(motion, { bay: 0, vong: 0, ben: motion.direction, luot: 0, sap: false, da: 0, rong: BAY_RONG[1].rong, bo: 0, gan: 0, sut: 0, cho: 1.8, cooldown: breathDelay(1), weakDamage: 0, remaining: 0, interval: 0 });
     }
     movement.set(drone, motion);
     state.drones.push(drone);
@@ -574,16 +606,25 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     if (stun) {
       d.stagger = 1;
       d.charging = m.remaining = 0;
+      m.sap = !m.vong;
       m.cooldown = breathDelay(d.phase);
       eventAt('dragonStagger', d);
     }
   }
 
-  /** Luon hinh so 8, lay da phun lua thi bay cham lai cho de ban loi, phun xong thi bo nhao lai gan, choang thi chung xuong. */
+  /** Luon hinh so 8, lay da phun lua thi bay cham lai cho de ban loi. Phun xong hoac het choang thi luan phien: bay vong qua dau roi quay ve truoc mat, hoac bo nhao lai gan. */
   function bayRong(d, m, dt) {
     const kieu = BAY_RONG[d.phase], ban = d.stagger > 0 || d.charging > 0 || m.remaining > 0;
+    if (m.sap && !ban && !m.vong && !m.bo) {
+      m.sap = false;
+      if (m.luot++ % 2) m.bo = BO_NHAO;
+      else {
+        m.vong = 1e-9;
+        m.ben = -m.ben;
+      }
+    }
     m.cho = Math.max(0, m.cho - dt);
-    m.da += ((m.cho > 0 ? 0 : ban ? 0.08 : 1) - m.da) * (1 - Math.exp(-3.5 * dt));
+    m.da += ((m.cho > 0 || (m.vong && m.vong < 0.8) ? 0 : ban ? 0.08 : 1) - m.da) * (1 - Math.exp(-3.5 * dt));
     m.rong += (kieu.rong - m.rong) * (1 - Math.exp(-m.da * dt));
     m.sut += ((d.stagger > 0 ? 1 : 0) - m.sut) * (1 - Math.exp(-4 * dt));
     m.bay += kieu.nhip * m.da * dt;
@@ -591,17 +632,23 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     m.gan += ((m.bo > 0 ? Math.sin(m.bo / BO_NHAO * Math.PI) ** 2 : 0) - m.gan) * (1 - Math.exp(-8 * dt));
     const yaw = m.rong * Math.sin(m.bay);
     const xa = tron(11 - 1.2 * (1 - Math.cos(m.bay * 0.7)), 7, m.gan);
-    const x = xa * Math.sin(yaw), z = -xa * Math.cos(yaw);
-    const y = tron(CAO_RONG + 1.1 * Math.sin(m.bay * 2), 1.3, m.gan) - 0.9 * m.sut;
+    let x = xa * Math.sin(yaw), z = -xa * Math.cos(yaw), y = tron(CAO_RONG + 1.1 * Math.sin(m.bay * 2), 1.3, m.gan);
+    if (m.vong) { // nhanh dan o 15% dau, cham dan o 25% cuoi
+      m.vong = Math.min(1, m.vong + dt / kieu.vong * (d.stagger > 0 ? 0.35 : 1));
+      const u = m.vong, di = u < 0.15 ? u * u / 0.3 : u < 0.75 ? u - 0.075 : 0.8 - (1 - u) ** 2 / 0.5;
+      ({ x, y, z } = choVong(di / 0.8, m.ben, x, y, z, diem));
+      if (u >= 1) m.vong = 0;
+    }
+    y -= 0.9 * m.sut;
     d.vx = (x - d.x) / dt;
     d.vy = (y - d.y) / dt;
     d.vz = (z - d.z) / dt;
     d.x = x;
     d.y = y;
     d.z = z;
-    d.facing = Math.atan2(-x, -z);
+    nhinNguoi(d);
     const ngang = d.vx * Math.cos(d.facing) - d.vz * Math.sin(d.facing); // bay sang phai thi nghieng canh phai xuong
-    d.nghieng += (Math.max(-0.4, Math.min(0.4, -0.11 * ngang)) - d.nghieng) * (1 - Math.exp(-4 * dt));
+    d.nghieng += (Math.max(-0.55, Math.min(0.55, -0.095 * ngang)) - d.nghieng) * (1 - Math.exp(-4 * dt));
   }
 
   function tickDragon(d, m, dt, charging) {
@@ -621,7 +668,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
       m.interval = 0;
     } else {
       m.cooldown -= dt;
-      if (m.cooldown <= 1e-9 && charging < (state.ban ? 3 : 2)) {
+      if (m.cooldown <= 1e-9 && !m.vong && charging < (state.ban ? 3 : 2)) {
         d.charging = 1e-9;
         m.duration = d.phase === 3 ? 2.2 : 2.7;
         m.weakDamage = 0;
@@ -634,7 +681,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     m.interval += 0.22;
     if (--m.remaining === 0) {
       m.cooldown = breathDelay(d.phase);
-      m.bo = BO_NHAO;
+      m.sap = true;
     }
   }
 
@@ -655,10 +702,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     const fire = drone.type === 'dragon';
     let { x, y, z } = drone;
     if (fire) { // mieng rong o (0, 2.15, 2), nghieng theo than
-      const c = Math.cos(drone.facing), s = Math.sin(drone.facing), ngang = -2.15 * Math.sin(drone.nghieng);
-      x += ngang * c + 2 * s;
-      y += 2.15 * Math.cos(drone.nghieng);
-      z += 2 * c - ngang * s;
+      ({ x, y, z } = diemRong(drone, 0, 2.15, 2, diem));
     }
     const nham = chonNguoi(), dich = nham ? CHO_DUNG : GOC;
     const dx = x - dich.x, dy = y - dich.y, dz = z - dich.z;

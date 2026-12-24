@@ -34,12 +34,12 @@ test('hai nguoi di het 3 ban, ha rong, hai may cung ket qua', () => {
   }
 });
 test('hinh hai may lech it, trung ben khach deu duoc tinh', () => {
-  const k = tran({ hat: 5 }); assert.ok(k.lech95 < 0.8, `drone lech ${k.lech95}`); /* ve lui 0,1 s + mang 0,07 s, quai bo nhao 7 den 10 m/s: lech toi da co 0,9 m; khach tu tinh trung nen khong lam mat phat ban */ assert.ok(k.rong95 > 0 && k.rong95 < 0.9, `rong lech ${k.rong95}`); /* luc bo nhao rong bay 4 m/s */ assert.ok(k.dan95 < 0.6, `dan lech ${k.dan95}`);
+  const k = tran({ hat: 5 }); assert.ok(k.lech95 < 0.8, `drone lech ${k.lech95}`); /* ve lui 0,1 s + mang 0,07 s, quai bo nhao 7 den 10 m/s: lech toi da co 0,9 m; khach tu tinh trung nen khong lam mat phat ban */ assert.ok(k.rong95 > 0 && k.rong95 < 1.7, `rong lech ${k.rong95}`); /* luc vong qua dau rong bay 6 den 8 m/s, cung do tre nhu tren */ assert.ok(k.dan95 < 0.6, `dan lech ${k.dan95}`);
   const thay = k.evK.filter((e) => e.type === 'shot' && e.hit).length, tinh = k.chu.state.ban.hits; assert.ok(tinh / thay > 0.93, `${tinh}/${thay}`); assert.ok(k.kbs < 60, `${k.kbs} KB/s`);
 });
 test('doi chung: mang mat het khung thi phep do phai bao hong', () => { const k = tran({ hat: 5, mat: 1, giay: 30 }); assert.equal(k.khach.state.drones.length, 0); assert.equal(k.chu.state.ban.hits, 0); });
 test('mot nguoi guc thi nguoi kia giu tran, 8 giay sau dung day', () => {
-  let guc = 0, day = 0; for (const hat of [2, 4, 6, 9, 10, 13, 14, 17]) { const k = tran({ hat, wave: 2, chuBan: hat % 4 === 2, khachBan: hat % 4 !== 2, danhDan: false, sai: 0.3, giay: 150 }); guc += k.dem(k.evC, 'guc') + k.dem(k.evC, 'banGuc'); day += k.dem(k.evC, 'dungDay') + k.dem(k.evC, 'banDungDay'); assert.equal(k.dem(k.evC, 'guc'), k.dem(k.evK, 'banGuc')); assert.equal(k.dem(k.evC, 'banGuc'), k.dem(k.evK, 'guc')); }
+  let guc = 0, day = 0; for (const hat of [2, 4, 6, 9, 10, 13, 14, 17, 18, 21, 22, 25, 26, 29]) { const k = tran({ hat, wave: 2, chuBan: hat % 4 === 2, khachBan: hat % 4 !== 2, danhDan: false, sai: 0.3, giay: 150 }); guc += k.dem(k.evC, 'guc') + k.dem(k.evC, 'banGuc'); day += k.dem(k.evC, 'dungDay') + k.dem(k.evC, 'banDungDay'); assert.equal(k.dem(k.evC, 'guc'), k.dem(k.evK, 'banGuc')); assert.equal(k.dem(k.evC, 'banGuc'), k.dem(k.evK, 'guc')); }
   assert.ok(guc > 2 && day > 0, `guc ${guc} day ${day}`);
 });
 test('ca hai guc thi thua', () => { const k = tran({ hat: 3, wave: 2, chuBan: false, khachBan: false, giay: 200 }); assert.equal(k.chu.state.phase, 'over'); assert.equal(k.khach.state.won, false); });

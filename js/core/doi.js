@@ -5,7 +5,7 @@
  *
  * Tin giua hai may: k = khung hinh tran (kenh nhanh, mat cung duoc) · sk = su kien · ban = phat ban cua khach · tt = dan cua khach
  */
-import { CHO_DUNG, HOI_SINH, KHO_SUNG, SUNG_DAU, SUNG, coSung, hoiNang, lanSang, tinhPhat } from './game.js';
+import { CHO_DUNG, HOI_SINH, KHO_SUNG, SUNG_DAU, SUNG, coSung, hoiNang, lanSang, nhinNguoi, tinhPhat } from './game.js';
 
 const NHIP = 0.05;   // chu gui 20 khung moi giay
 const LUI = 0.1;     // khach ve lui 0,1 giay de luon co hai khung ma noi muot
@@ -142,7 +142,7 @@ export function createGuestGame(gui, { best = 0 } = {}) {
       let d = coDrone.get(id); if (!d) { d = { id, type: LOAI[n[1]], x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, radius: n[9], hp: n[5], maxHp: n[6], charging: 0, flash: 0, dead: false, loe: 0 }; if (d.type === 'dragon') Object.assign(d, { facing: 0, nghieng: 0, phase: 1, stagger: 0, wings: { L: 1, R: 1 } }); coDrone.set(id, d); }
       d.x = tron(c[2], n[2], u); d.y = tron(c[3], n[3], u); d.z = tron(c[4], n[4], u); d.vx = (n[2] - c[2]) / co; d.vy = (n[3] - c[3]) / co; d.vz = (n[4] - c[4]) / co;
       d.hp = n[5]; d.charging = n[7] && c[7] <= n[7] ? tron(c[7], n[7], Math.min(1, u)) : n[7]; d.loe = Math.max(0, d.loe - dt * 5); d.flash = Math.max(d.loe, n[8]);
-      if (d.type === 'dragon') { d.facing = tron(c[10], n[10], u); d.nghieng = tron(c[15], n[15], u); d.phase = n[11]; d.stagger = n[12]; d.wings.L = n[13]; d.wings.R = n[14]; }
+      if (d.type === 'dragon') { nhinNguoi(d); /* tinh lai tu cho dung: noi hai goc quanh 180 do thi rong quay nguoc */ d.nghieng = tron(c[15], n[15], u); d.phase = n[11]; d.stagger = n[12]; d.wings.L = n[13]; d.wings.R = n[14]; }
       state.drones.push(d);
     }
     const doc = (n, o) => { o.hp = n[0]; o.guc = n[1]; o.combo = n[2]; o.kills = n[3]; o.shots = n[4]; o.hits = n[5]; };

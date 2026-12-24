@@ -127,8 +127,9 @@ function boot() {
     let gan = null, xa = 8;
     if (state.phase === 'playing' && !state.dau) {
       for (const d of state.drones) {
-        if (d.dead || !laQuai(d.type)) continue;
-        const cach = Math.hypot(d.x, d.y, d.z);
+        const rong = d.type === 'dragon';
+        if (d.dead || !(rong || laQuai(d.type))) continue;
+        const cach = Math.max(1, Math.hypot(d.x, d.y, d.z) - (rong ? 3 : 0)); // rong to, dap canh nghe tu xa hon
         if (cach < xa) { xa = cach; gan = d; }
       }
     }

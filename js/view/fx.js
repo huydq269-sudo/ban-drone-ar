@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { beveledBox, bakePart, mergeGeometries } from './geom.js';
+import { diemRong } from '../core/game.js';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4(), _c = new THREE.Color(), _z = new THREE.Vector3(0, 0, 1), _goc = new THREE.Vector3(), _d4 = new THREE.Quaternion();
 const MAU = { scout: '#ff4fd0', gunner: '#ff8a2e', tank: '#ffbe3a', boss: '#ff4038', dragon: '#ff7a1e' };
@@ -212,8 +213,8 @@ export function createFXManager(scene, kit) {
   });
   let tuoiRong = 0;
   function nhanRong(d, dt) {
-    tuoiRong = d ? tuoiRong + dt : 0; const hien = Boolean(d) && tuoiRong > 1.8, c = hien ? Math.cos(d.facing || 0) : 1, s = hien ? Math.sin(d.facing || 0) : 0, cn = hien ? Math.cos(d.nghieng || 0) : 1, sn = hien ? Math.sin(d.nghieng || 0) : 0;
-    for (const n of NHAN) { n.sp.visible = hien && (tuoiRong < 10 || (!n.canh && d.stagger > 0)) && !(n.canh && d.wings && d.wings[n.canh] <= 0); /* chi nhac luc dau va luc choang, do roi mat */ if (n.sp.visible) { const ngang = n.nx * cn - n.ny * sn; n.sp.position.set(d.x + ngang * c + n.nz * s, d.y + n.nx * sn + n.ny * cn, d.z - ngang * s + n.nz * c); } }
+    tuoiRong = d ? tuoiRong + dt : 0; const hien = Boolean(d) && tuoiRong > 1.8;
+    for (const n of NHAN) { n.sp.visible = hien && (tuoiRong < 10 || (!n.canh && d.stagger > 0)) && !(n.canh && d.wings && d.wings[n.canh] <= 0); /* chi nhac luc dau va luc choang, do roi mat */ if (n.sp.visible) diemRong(d, n.nx, n.ny, n.nz, n.sp.position); }
   }
 
   const hen = Array.from({ length: 3 }, () => ({ con: 0, x: 0, y: 0, z: 0 }));

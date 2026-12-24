@@ -1709,6 +1709,10 @@ if (portraitMap) portraitMap.colorSpace=THREE.SRGBColorSpace;
 
 // Mốc pixel trên ảnh 1536 x 1024. Uốn bề mặt theo khoảng cách của từng khớp
 // tới máy ảnh, giữ tâm lõi, hộp sọ và hai ổ cánh tại đúng điểm ngắm.
+// Khop hang va goi cua hai chan, tinh theo diem anh trong rong-do.webp
+const KHOP_CHAN = { L: { hang: [668, 716], goi: [492, 782] }, R: { hang: [872, 742], goi: [1000, 822] } };
+const choAnh = (u, v) => new THREE.Vector3((u - 665) / 161 - smoothstep(650, 940, v) * .39, .15 + (554 - v) / 161, .26);
+
 function buildPortrait(skeleton, metal, glow) {
   // Mỗi mảng có đường cắt và hệ xương riêng. Chỉ giữ ô lưới giao với
   // mảng đó. Các đường cắt chồng nhẹ ở gáy, bản lề hàm và gốc đuôi.
@@ -1720,7 +1724,9 @@ function buildPortrait(skeleton, metal, glow) {
     ['wingR',790,70,1536,590],
     ['head',516,0,924,410],
     ['jaw',551,182,708,345],
-    ['tail',924,470,1536,831]
+    ['tail',924,470,1536,831],
+    ['legL',260,620,730,1024],
+    ['legR',780,650,1270,1024]
   ];
   for(let k=0;k<cuts.length;k++){
     const [name,x0,y0,x1,y1]=cuts[k], start=indices.length;
@@ -1735,10 +1741,14 @@ function buildPortrait(skeleton, metal, glow) {
       const wing=Math.min(left?split-u:u-split,edge-v);
       const head=Math.min(370-v,u-528,918-u);
       const jaw=Math.min(v-232+(u-627)*.54,674-u,338-v);
-      const tail=Math.min(u-966-Math.max(0,v-689)*.73,817-v);
-      const mask=k===0?Math.min(-wing+1,4-head,15-tail):
+      const tail=Math.min(u-966-Math.max(0,v-689)*.35,817-v,755+Math.max(0,u-990)*.4-v);
+      // Hai chan la manh rieng nam sau than: cat o hang, chua mong vuot tay va goc duoi lai
+      const hangL=((653-u)*138+(v-645)*38)/143, tranhTay=v-640-Math.max(0,560-u)*.75;
+      const hangR=((u-822)*123+(v-799)*130)/179;
+      const mask=k===6?Math.min(hangL+34,tranhTay):k===7?Math.min(hangR+34+42*smoothstep(895,950,u),3-tail):
+        k===0?Math.min(-wing+1,4-head,15-tail,8-Math.min(hangL,tranhTay),8+26*smoothstep(880,930,u)-Math.min(hangR,40-tail)):
         k===1||k===2?wing:k===3?Math.min(head,-jaw+3,-wing):
-        k===4?jaw:Math.min(tail+20,-wing);
+        k===4?jaw:Math.min(tail+lerp(20,2,smoothstep(690,740,v)),-wing);
       const legs=smoothstep(650,940,v);
       const neck=1-smoothstep(275,480,v);
       let x=(u-665)/161-legs*.39+neck*.062;
@@ -1746,7 +1756,11 @@ function buildPortrait(skeleton, metal, glow) {
       let z=1-.68*smoothstep(560,780,v)+neck*.35;
       let base=BI.chest,part=BI.head,blend=neck;
       const wingLayer=k===1||k===2;
-      if(wingLayer){
+      if(k>5){
+        z-=.06;
+        base=k===6?BI.thighL:BI.thighR;part=k===6?BI.shinL:BI.shinR;
+        blend=k===6?smoothstep(-30,42,(492-u)*.5+(v-782)*.87):smoothstep(-30,42,(u-1000)*.5+(v-822)*.87);
+      }else if(wingLayer){
         const anchor=smoothstep(28,172,inner);
         x=(left?-2.5:2.5)+(u-(left?435:1056))/157+(left?.85:-.34)*anchor;
         y=1.35+(197-v)/173+.76*anchor;
@@ -1770,10 +1784,8 @@ function buildPortrait(skeleton, metal, glow) {
           (left?1-smoothstep(409,575,u):smoothstep(760,883,u));
         if(arm>.02){
           part=left?BI.armUpL:BI.armUpR;blend=arm*.72;
-        }else if(v<690){
-          part=BI.pelvis;blend=smoothstep(574,690,v);
         }else{
-          base=BI.pelvis;part=left?BI.thighL:BI.thighR;blend=legs*.62;
+          part=BI.pelvis;blend=smoothstep(574,690,v);
         }
       }
       const i=region.length;
@@ -2252,6 +2264,8 @@ export function createDragon(scene, kit) {
   let flapPhase = 0;
   let flySpeed = 0;
   let flyClimb = 0;
+  let lastCui = 0;
+  let coChan = 0; // 0 dung xoe chan, 1 co chan bay
   let breathTimer = 0;
   let staggerPulse = 0;
   let phaseRoar = 0;
@@ -2467,8 +2481,8 @@ export function createDragon(scene, kit) {
       // wingArm dao dong rat nhe -> khop canh tai (±2.50, 1.35, -0.20) on dinh
       bones[bArm].rotation.z  = side * (side*.036 + flapWave * 0.029 - stagger * 0.025);
       bones[bArm].rotation.y  = side * (-flapWave * 0.014);
-      bones[bHand].rotation.z = side * (flapWave * (0.24 + flySpeed*.20) - stagger * 0.14 - introRem * 1.08 + side*.155);
-      bones[bHand].rotation.y = side * (-flapLag * (0.28 + flySpeed*.22) - charging * 0.14);
+      bones[bHand].rotation.z = side * (flapWave * (0.30 + flySpeed*.24) - stagger * 0.14 - introRem * 1.08 + side*.155);
+      bones[bHand].rotation.y = side * (-flapLag * (0.34 + flySpeed*.26) - charging * 0.14);
     } else {
       const jitter = Math.sin(t * 11 + side * 2) * 0.035;
       bones[bArm].rotation.z  = -side * 0.10;
@@ -2625,6 +2639,15 @@ export function createDragon(scene, kit) {
   // ============================================================================
   // CAP NHAT MOI KHUNG HINH: update(d, camera, dt, time)
   // ============================================================================
+  /** Xoay mot xuong quanh khop tren hinh ve (khop khong trung goc xuong). */
+  function xoayKhop(index,khop,rx,rz){
+    const b=bones[index];
+    b.rotation.set(rx,0,rz);
+    _v1.copy(khop).sub(_v2.setFromMatrixPosition(_mInv.copy(skeleton.boneInverses[index]).invert()));
+    b.position.add(_v1).sub(_v1.applyQuaternion(b.quaternion));
+  }
+  const khopChan=[KHOP_CHAN.L,KHOP_CHAN.R].map(k=>({hang:choAnh(...k.hang),goi:choAnh(...k.goi)}));
+
   function pin(index,x,y,z,limit,dz=0){
     const b=bones[index];
     _mInv.copy(b.parent.matrixWorld).invert();
@@ -2677,7 +2700,10 @@ export function createDragon(scene, kit) {
         lastZ + Math.sin(t * 39) * shake * 0.5
       );
       const finalYaw=portrait?Math.atan2(_camPos.x-lastX,_camPos.z-lastZ):lastFacing;
-      root.rotation.set(slump*.18,finalYaw+Math.sin(t*24)*.05*(1-dissolve),slump*.16);
+      root.rotation.order='YXZ';
+      const xaRoi=Math.hypot(lastX-_camPos.x,lastZ-_camPos.z), day=xaRoi<6.5?slump*(6.5/Math.max(.5,xaRoi)-1):0; // ha luc o tren dau thi roi ra xa, khong roi trung nguoi choi
+      root.position.x+=(lastX-_camPos.x)*day; root.position.z+=(lastZ-_camPos.z)*day;
+      root.rotation.set(lastCui*(1-slump)+slump*.18,finalYaw+Math.sin(t*24)*.05*(1-dissolve),slump*.16);
 
       const sc = Math.max(0.001, 1 - dissolve * 0.96);
       rig.position.set(0, 0, 0);
@@ -2789,7 +2815,8 @@ export function createDragon(scene, kit) {
       membraneMat.opacity = 0.94;
     }
 
-    lastX = x; lastY = y; lastZ = z; lastFacing = facing;
+    const cui = Math.atan2(y-_camPos.y, Math.hypot(x-_camPos.x, z-_camPos.z)); // cui xuong nhin nguoi choi, khop diemRong trong game.js
+    lastX = x; lastY = y; lastZ = z; lastFacing = facing; lastCui = cui;
 
     if (introT < 1.6) introT = Math.min(1.6, introT + dts);
     const introU = introT / 1.6;
@@ -2802,7 +2829,7 @@ export function createDragon(scene, kit) {
     const breathAmt = breathTimer > 0 ? Math.min(1, breathTimer / 0.12) : 0;
 
     root.position.set(x, y, z);
-    root.rotation.set(0, facing, d.nghieng || 0);
+    root.rotation.set(cui, facing, d.nghieng || 0, 'YXZ');
     rig.position.set(0, introRem * 4.6, -introRem * 18.0);
     rig.rotation.set(introRem * 0.28, 0, 0);
     rig.scale.setScalar(1);
@@ -2822,8 +2849,9 @@ export function createDragon(scene, kit) {
     const cosF = Math.cos(-facing);
     const sinF = Math.sin(-facing);
     const lx = _v1.x * cosF + _v1.z * sinF;
-    const ly = _v1.y - 2.35;
-    const lz = -_v1.x * sinF + _v1.z * cosF;
+    const lz0 = -_v1.x * sinF + _v1.z * cosF;
+    const ly = _v1.y * Math.cos(cui) + lz0 * Math.sin(cui) - 2.35;
+    const lz = lz0 * Math.cos(cui) - _v1.y * Math.sin(cui);
     const front=!!portrait;
     showPortrait(front,0);
     const lookYaw = clamp(Math.atan2(lx, Math.max(1.5, lz)), -0.32, 0.32);
@@ -2891,15 +2919,22 @@ export function createDragon(scene, kit) {
       bones[bLo].rotation.x = (s > 0 ? -0.14 : -0.04) + Math.sin(t * 2.4 + s * 1.4) * 0.09 - charging * 0.14;
     }
 
-    // Hai chan sau tru vung kieu thu san
+    // Dang bay thi co hai chan ra sau, treo sat duoi bung; lay da phun lua hoac choang thi buong xuong ghim lai
+    coChan += ((introRem > .05 ? .5 : stagger > .1 ? .25 : charging > 0 ? .6 : 1) - coChan) * (1 - Math.exp(-3 * dts));
     for (let si = 0; si < 2; si++) {
       const s = SIDES[si];
       const bTh = s < 0 ? BI.thighL : BI.thighR;
       const bSh = s < 0 ? BI.shinL : BI.shinR;
       const stride=Math.sin(flapPhase*.72+s*1.42);
-      bones[bTh].rotation.z=.158*stride;
-      bones[bTh].rotation.x=(s<0?-.23:.12)+.18*Math.sin(flapPhase*.72+s*1.42-.9)+introRem*.30+flySpeed*.34;
-      bones[bSh].rotation.x = (s<0?.63:-.06) -Math.sin(flapPhase - 1.2 + s * 0.3) * 0.05 - introRem * 0.24;
+      if(front){
+        const du=Math.sin(flapPhase*.72+s*1.42-.9);
+        xoayKhop(bTh,khopChan[si].hang,coChan*(.24+flySpeed*.12)+.05*du,.07*stride-s*coChan*(s<0?.52:.46));
+        xoayKhop(bSh,khopChan[si].goi,coChan*(.52+flySpeed*.12)+.08*du,-s*coChan*(s<0?.40:.42));
+      }else{
+        bones[bTh].rotation.z=.158*stride;
+        bones[bTh].rotation.x=(s<0?-.23:.12)+.18*Math.sin(flapPhase*.72+s*1.42-.9)+introRem*.30+flySpeed*.34;
+        bones[bSh].rotation.x = (s<0?.63:-.06) -Math.sin(flapPhase - 1.2 + s * 0.3) * 0.05 - introRem * 0.24;
+      }
     }
 
     // Doi canh doi 5 ngon

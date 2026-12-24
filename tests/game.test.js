@@ -324,9 +324,10 @@ function dragonGame(rng = seeded()) {
 }
 
 function point(d, x, y, z) {
-  const c = Math.cos(d.facing), s = Math.sin(d.facing), r = d.nghieng;
+  const c = Math.cos(d.facing), s = Math.sin(d.facing), r = d.nghieng, p = d.cui;
   const X = x*Math.cos(r) - y*Math.sin(r), Y = x*Math.sin(r) + y*Math.cos(r);
-  return { x: d.x + X*c + z*s, y: d.y + Y, z: d.z - X*s + z*c };
+  const cao = Y*Math.cos(p) - z*Math.sin(p), truoc = Y*Math.sin(p) + z*Math.cos(p);
+  return { x: d.x + X*c + truoc*s, y: d.y + cao, z: d.z - X*s + truoc*c };
 }
 
 function simulate(game) {
@@ -381,30 +382,36 @@ test('wave selection, restart and normal progression to the final wave', () => {
   assert.ok(d.x > 0.5);
 });
 
-test('dragon flies: wide loops, swoops after breathing, hovers while charging, sinks when stunned', () => {
+test('dragon flies: wide weave, circles over the head both ways, breathes only from the front, sinks when stunned', () => {
   const g = dragonGame();
-  const { state } = g, d = state.drones[0];
-  let left = 0, right = 0, low = 9, high = 0, near = 99, bank = [0, 0], turn = 0, hover = 0, last = 0, swoop = 99, breathed = 0;
-  for (let i = 0; i < 60 * 60; i++) {
+  const { state } = g, d = state.drones[0], deg = 180 / Math.PI;
+  let left = 0, right = 0, low = 9, high = 0, near = 99, hover = 0, turn = 0, last = 0, breaths = 0, loops = [], sau = null, xaSau = 0;
+  const bank = [0, 0];
+  for (let i = 0; i < 90 * 60; i++) {
     state.hp = 100;
     state.drones.length = 1;
-    if (i === 1500) d.phase = 3;
+    if (i === 2400) d.phase = 3;
     g.step(1 / 60);
-    const yaw = Math.atan2(d.x, -d.z), away = Math.hypot(d.x, d.z);
-    left = Math.min(left, yaw); right = Math.max(right, yaw); low = Math.min(low, d.y); high = Math.max(high, d.y); near = Math.min(near, away);
-    bank = [Math.min(bank[0], d.nghieng), Math.max(bank[1], d.nghieng)];
-    if (i) turn = Math.max(turn, Math.abs(yaw - last) * 60);
-    last = yaw;
+    const yaw = Math.atan2(d.x, -d.z), lech = Math.atan2(Math.sin(yaw - last), Math.cos(yaw - last));
+    near = Math.min(near, Math.hypot(d.x, d.y, d.z)); low = Math.min(low, d.y); high = Math.max(high, d.cui);
+    bank[0] = Math.min(bank[0], d.nghieng); bank[1] = Math.max(bank[1], d.nghieng);
+    if (!breaths) { left = Math.min(left, yaw); right = Math.max(right, yaw); }
+    if (i && Math.hypot(d.x, d.z) > 6) turn = Math.max(turn, Math.abs(lech) * 60);
+    if (d.charging) assert.ok(d.z < -3 && Math.abs(yaw) * deg < 60, `lay da phun lua o goc ${yaw * deg}`);
     if (d.charging > 0.6) hover = Math.max(hover, Math.hypot(d.vx, d.vy, d.vz));
-    if (g.drainEvents().some(e => e.type === 'dragonBreath')) breathed = state.time;
-    if (breathed && state.time - breathed < 4) swoop = Math.min(swoop, away);
+    if (d.z > 0) { sau ??= { luc: state.time, ben: Math.sign(lech) }; xaSau = Math.max(xaSau, d.z); }
+    else if (sau) { loops.push({ ben: sau.ben, lau: state.time - sau.luc }); sau = null; }
+    if (g.drainEvents().some(e => e.type === 'dragonBreath')) breaths++;
+    last = yaw;
   }
-  const deg = 180 / Math.PI;
-  assert.ok(left * deg < -25 && right * deg > 25 && right * deg < 45, `${left * deg} den ${right * deg} do`);
-  assert.ok(low > 1 && high > 3.2 && high < 3.6, `cao ${low} den ${high}`);
-  assert.ok(near > 6.9 && near < 7.6 && swoop === near, `gan nhat ${near}, bo nhao ${swoop}`);
-  assert.ok(bank[0] < -0.15 && bank[1] > 0.15, `nghieng ${bank}`);
-  assert.ok(turn * deg < 32, `quay ${turn * deg} do moi giay`);
+  assert.ok(right * deg > 40 && right * deg < 50, `luon toi ${right * deg} do`);
+  assert.ok(low > 0.9 && near > 4.5, `thap ${low}, gan ${near}`);
+  assert.ok(high * deg > 55 && high * deg < 75, `qua dau o goc ${high * deg} do`);
+  assert.ok(loops.length >= 3 && loops.some(v => v.ben > 0) && loops.some(v => v.ben < 0), JSON.stringify(loops));
+  assert.ok(loops.every(v => v.lau < 4.5) && xaSau > 5, `o sau lung ${JSON.stringify(loops)}, xa ${xaSau}`);
+  assert.ok(breaths >= 6 && loops.length <= Math.ceil(breaths / 2), `${breaths} lan phun, ${loops.length} vong`);
+  assert.ok(bank[0] < -0.3 && bank[1] > 0.3, `nghieng ${bank}`);
+  assert.ok(turn * deg < 75, `quay ${turn * deg} do moi giay`);
   assert.ok(hover < 1.1, `luc lay da ${hover} m/s`);
   const y = d.y;
   d.stagger = 1;
@@ -484,7 +491,7 @@ test('8 weak damage does not stun, 9 in a single subsequent charge cancels breat
   g.fire(aim(point(d, 0, -0.9, 0)));
   assert.equal(d.stagger, 0);
   assert.ok(d.charging);
-  g.step(2.7 + 0.45 + 5);
+  g.step(2.7 + 0.45 + 8.1); // phun xong bay tron mot vong qua dau (8 giay) roi moi lay da lan nua
   assert.ok(d.charging);
   assert.equal(g.drainEvents().filter(e => e.type === 'dragonBreath').length, 1);
   core(); core();

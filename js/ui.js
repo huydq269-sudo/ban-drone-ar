@@ -588,7 +588,7 @@ export function createUI() {
       if (bossHp) bossHp.textContent = `${Math.ceil(d.hp)} / ${d.maxHp}`;
       if (bossFill) bossFill.style.transform = `scaleX(${d.hp / d.maxHp})`;
     }
-    const warn = d.charging > 0 ? 'SẮP PHUN LỬA! BẮN LÕI ĐỂ CHẶN' : d.stagger > 0 ? 'RỒNG CHOÁNG! BẮN MẠNH VÀO LÕI' : state.time < bossIntro ? 'TRÙM CUỐI! BẮN LÕI SÁNG GIỮA NGỰC' : '';
+    const warn = d.charging > 0 ? 'SẮP PHUN LỬA! BẮN LÕI ĐỂ CHẶN' : d.stagger > 0 ? 'RỒNG CHOÁNG! BẮN MẠNH VÀO LÕI' : d.z > -4 ? 'RỒNG BAY QUA ĐẦU! XOAY NGƯỜI BẮN THEO' : state.time < bossIntro ? 'TRÙM CUỐI! BẮN LÕI SÁNG GIỮA NGỰC' : '';
     if (warn !== bossWarnShown) {
       bossWarnShown = warn;
       if (bossWarn) {
