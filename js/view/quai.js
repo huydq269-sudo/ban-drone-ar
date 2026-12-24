@@ -32,8 +32,8 @@ async function loadAtlas(){
   if(typeof Image==='undefined') return null;
   const tex=await new T.TextureLoader().loadAsync(url.href).catch(drawSpare);
   tex.colorSpace=T.SRGBColorSpace;
-  tex.generateMipmaps=false;
-  tex.minFilter=T.LinearFilter;
+  tex.minFilter=T.LinearMipmapLinearFilter;
+  tex.anisotropy=2;
   return tex;
 }
 const atlas=await loadAtlas();
@@ -42,7 +42,8 @@ const parts=LOAI_QUAI.map((name,i)=>{
   const out={};
   for(const [key,[x,y,w,h]] of Object.entries(O_MANH)){
     const {to,khop,gan}=KHOP[name][key];
-    out[key]={size:to,x:(.5-khop[0])*to,y:(khop[1]-.5)*to,
+    const mat=KHOP[name][key].mat??[0,0,0];
+    out[key]={size:to,mx:mat[0],my:1-mat[1],mr:mat[2],x:(.5-khop[0])*to,y:(khop[1]-.5)*to,
       ax:gan?.[0]??0,ay:gan?.[1]??0,u:(x+i%2*1024+1)/2048,v:1-(y+(i>>1)*512+h-1)/1024,
       w:(w-2)/2048,h:(h-2)/1024};
   }
@@ -50,32 +51,29 @@ const parts=LOAI_QUAI.map((name,i)=>{
 });
 
 const vertexShader=`
-attribute vec4 tile, effect;
-varying vec4 rect, fx;
+attribute vec4 tile, effect, face, tam; // tam: tam than con quai, w: thu tu ve trong mot con
+varying vec4 rect, fx, mat;
 varying vec2 st;
 void main(){
-  rect=tile; fx=effect; st=uv;
+  rect=tile; fx=effect; mat=face; st=uv;
   gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+  // Ca con chung mot do sau, manh ve sau nhich ra truoc mot chut: cac lop canh khong cat nhau khi cup lai
+  vec4 c=projectionMatrix*modelViewMatrix*vec4(tam.xyz,1.);
+  gl_Position.z=(c.z/c.w-tam.w*2e-5)*gl_Position.w;
 }`;
 const fragmentShader=`
 uniform sampler2D picture;
 uniform vec3 sangPhong;
-varying vec4 rect, fx;
+varying vec4 rect, fx, mat; // mat: lech ngang, do cao (tu duoi len), ban kinh mat
 varying vec2 st;
 void main(){
   vec2 p=st;
   float bite=fx.x;
   bool face=fx.w>1.5;
-  float gap=0.;
   // Feet are painted into the lower corners of the body tile.
   if(fx.w>.5 && !face){
     float foot=(1.-smoothstep(.07,.32,p.y))*smoothstep(.07,.23,abs(p.x-.5));
     p.x+=foot*(fx.w-1.)*.055;
-  }
-  if(face){
-    vec2 q=(p-vec2(.5,.218))/vec2(.152,.018+.076*bite);
-    gap=(1.-smoothstep(.85,1.,length(q)))*smoothstep(.1,.65,bite);
-    p.y+=bite*.044*(1.-smoothstep(.06,.34,p.y));
   }
   vec4 c=texture2D(picture,rect.xy+rect.zw*p);
   float a=c.a;
@@ -86,23 +84,23 @@ void main(){
     a=.56*c.a+.22*(b.a+e.a);
     c.rgb=(.56*c.rgb*c.a+.22*(b.rgb*b.a+e.rgb*e.a))/max(.001,a);
   }
-  // Screen-door opacity keeps real depth and avoids dark translucent edges on AR.
-  float threshold=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-  if(a<.08 || smoothstep(.08,.93,a)*fx.z<=threshold)discard;
-  vec2 eye=vec2(abs(p.x-.5)-.17,p.y-.495);
-  float mask=face?1.-smoothstep(.092,.159,length(eye)):0.;
+  // Vien mem that: ve tu xa den gan (xem update), tron mau da nhan do trong nen khong co quang den hay trang.
+  a=smoothstep(.06,.92,a)*fx.z*(fx.w<-.01?.8:1.); // canh mong cua ong, bo: hoi trong nhu kinh mo
+  if(a<.05)discard;
+  float eye=length(vec2(abs(p.x-.5)-mat.x,p.y-mat.y));
+  float mask=face?1.-smoothstep(mat.z*.75,mat.z*1.5,eye):0.;
   float lit=smoothstep(.69,.97,max(c.g,min(c.r,c.b)))*smoothstep(.32,.72,max(c.r,c.b));
   vec3 rgb=c.rgb*mix(sangPhong,vec3(1.),max(mask,lit));
-  rgb=mix(rgb,vec3(.095,.002,.009),gap);
   rgb+=mask*bite*vec3(2.2,.64,.032);
   rgb+=fx.y*vec3(1.,.84,.62);
   gl_FragColor=vec4(rgb,1.);
   #include <colorspace_fragment>
+  gl_FragColor=vec4(gl_FragColor.rgb*a,a);
 }`;
 
 function slot(){
   return {id:null,type:'',age:0,x:0,y:0,z:0,r:0,phase:0,bank:0,vy:0,vz:0,
-    hit:0,seen:false,tail:0,bite:0,xoe:0};
+    hit:0,seen:false,tail:0,bite:0,xoe:0,xa:0,chet:0};
 }
 export function createQuai(scene,kit={}){
   const root=new T.Group(); scene.add(root);
@@ -111,14 +109,15 @@ export function createQuai(scene,kit={}){
     const a=new T.InstancedBufferAttribute(new Float32Array(CAP*4),4).setUsage(T.DynamicDrawUsage);
     geometry.setAttribute(name,a); return a;
   }
-  const tile=attr('tile'),effect=attr('effect');
-  const material=new T.ShaderMaterial({vertexShader,fragmentShader,side:T.DoubleSide,
+  const tile=attr('tile'),effect=attr('effect'),face=attr('face'),tam=attr('tam');
+  const material=new T.ShaderMaterial({vertexShader,fragmentShader,side:T.DoubleSide,transparent:true,premultipliedAlpha:true,
     uniforms:{picture:{value:atlas},sangPhong:kit.sangPhong??{value:new T.Color(0xffffff)}}});
   const flock=new T.InstancedMesh(geometry,material,CAP);
   flock.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  flock.frustumCulled=false; flock.count=0; root.add(flock);
+  flock.frustumCulled=false; flock.renderOrder=-1; /* sau vat dac, truoc tia lua va dan */ flock.count=0; root.add(flock);
   const live=Array.from({length:LIVE},slot),dead=Array.from({length:DEAD},slot);
-  let cursor=0,n=0,flash=0,alpha=1,bite=0;
+  const order=new Array(LIVE+DEAD).fill(null); let count=0; // con xa ve truoc
+  let cursor=0,n=0,first=0,flash=0,alpha=1,bite=0;
   function find(id){
     for(let i=0;i<LIVE;i++) if(live[i].id===id)return live[i];
   }
@@ -155,9 +154,11 @@ export function createQuai(scene,kit={}){
               -part.size*back,0,1,z-part.x*back,0,0,0,1);
     flock.setMatrixAt(n,world.multiplyMatrices(base,local));
     tile.setXYZW(n,part.u,part.v,part.w,part.h);
+    face.setXYZW(n,part.mx,part.my,part.mr,0);tam.setXYZW(n,pos.x,pos.y,pos.z,n-first);
     effect.setXYZW(n++,bite,flash,alpha,kind);
   }
   function draw(a,death){
+    first=n;
     const type=a.type,bat=type==='doi',bee=type==='ong',beetle=type==='bocanh';
     const p=parts[LOAI_QUAI.indexOf(type)],phase=a.phase;
     const glide=smooth((.4-a.vy)/.84);
@@ -186,8 +187,8 @@ export function createQuai(scene,kit={}){
       const x=inner.ax,y=inner.ay;
       // Twin wings pivot separately; segmented wings share the moving elbow.
       const separate=bee||beetle;
-      const ex=separate?x+outer.ax*.19:x+outer.ax*sweep*Math.cos(angle)-outer.ay*Math.sin(angle);
-      const ey=separate?y+outer.ay-.14:y+outer.ax*sweep*Math.sin(angle)+outer.ay*Math.cos(angle);
+      const ex=separate?x+outer.ax:x+outer.ax*sweep*Math.cos(angle)-outer.ay*Math.sin(angle);
+      const ey=separate?y+outer.ay:y+outer.ax*sweep*Math.sin(angle)+outer.ay*Math.cos(angle);
       const back=.075+.24*dive+.21*fold+.042*lag;
       piece(outer,s*ex,ey,-.13-(separate?0:outer.ax*back),out,s,sweep,1,separate?-1.55:0,back);
       piece(inner,s*x,y,-.09,angle,s,sweep,1,bee?-1.8:0,back);
@@ -196,8 +197,13 @@ export function createQuai(scene,kit={}){
     piece(p.than,p.than.ax,p.than.ay,0,0,1,1,1,1+.31*Math.sin(phase*.5-1.3)-.19*a.tail);
     piece(p.dau,p.dau.ax,p.dau.ay+.066*lift-.099*dive,.06,-roll*.89,1,1,1,2);
   }
+  function xep(a,chet){
+    a.chet=chet;a.xa=a.x*a.x+a.y*a.y+a.z*a.z;let i=count++;
+    while(i>0&&order[i-1].xa<a.xa){order[i]=order[i-1];i--}
+    order[i]=a;
+  }
   function update(ds,camera,dt,time){
-    n=0;
+    n=count=0;
     for(let i=0;i<LIVE;i++)live[i].seen=false;
     const k=1-Math.exp(-11*dt);
     for(let i=0;i<ds.length;i++){
@@ -214,16 +220,17 @@ export function createQuai(scene,kit={}){
       a.bite=d.charging||0;a.xoe=a.bite>.42?clamp((a.bite-.42)/.25):Math.max(0,a.xoe-dt*3.2);a.hit=Math.max(d.flash||0,a.hit-dt*5,0);
       const hz=d.type==='doi'?5.6:d.type==='ong'?13.4:d.type==='bocanh'?8.8:2.13;
       a.phase+=dt*6.283185*hz*(1+.055*Math.sin(a.id*7.82)+.075*a.vy)*(1-.85*a.hit);
-      draw(a,0);
+      xep(a,0);
     }
     for(let i=0;i<LIVE;i++)if(!live[i].seen)live[i].id=null;
     for(let i=0;i<DEAD;i++){
       const b=dead[i];if(b.id===null)continue;
       b.age+=dt;if(b.age>=.5-1e-8){b.id=null;continue}
-      draw(b,b.age*2);
+      xep(b,b.age*2);
     }
+    for(let i=0;i<count;i++)draw(order[i],order[i].chet);
     flock.count=n;
-    if(n)flock.instanceMatrix.needsUpdate=tile.needsUpdate=effect.needsUpdate=true;
+    if(n)flock.instanceMatrix.needsUpdate=tile.needsUpdate=effect.needsUpdate=face.needsUpdate=tam.needsUpdate=true;
   }
   function reset(){
     for(let i=0;i<LIVE;i++)live[i].id=null;
