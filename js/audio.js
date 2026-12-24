@@ -2199,6 +2199,14 @@ export function createAudio() {
           playTone(masterGain, 'sine', 1500, 2900, 0.22, 0.085, 0.18, 0);
           playTone(masterGain, 'sine', 2900, 1200, 0.20, 0.07, 0.40, 0);
           playNoise(masterGain, 3200, 4800, 2.0, 0.34, 0.08, 0.18);
+        } else if (ev.cue === 'moSung') {
+          playNoise(masterGain, 700, 3000, 1.2, 0.16, 0.16);
+          playTone(masterGain, 'triangle', 300, 520, 0.14, 0.08, 0.03, 2200);
+        } else if (ev.cue === 'luotSung') {
+          playNoise(masterGain, 2600, 1700, 2.2, 0.03, 0.2);
+          playTone(masterGain, 'square', 190, 130, 0.04, 0.05, 0, 1400);
+        } else if (ev.cue === 'boSung') {
+          playNoise(masterGain, 2400, 500, 1.1, 0.13, 0.12);
         } else if (ev.cue === 'cutin') {
           playNoise(masterGain, 520, 4200, 1.3, 0.24, 0.26);
           playTone(masterGain, 'triangle', 587.33, 587.33, 0.42, 0.09, 0.12, 3000);

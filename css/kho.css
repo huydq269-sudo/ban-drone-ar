@@ -1,0 +1,81 @@
+/* Bang chon sung. --mau: mau rieng cua khau dang xem, dang "r, g, b" */
+.kho { --mau: 90, 240, 255; position: absolute; inset: 0; overflow: hidden; pointer-events: auto; touch-action: none; }
+.kho-nen { position: absolute; inset: 0; opacity: 0; transition: opacity 0.18s ease; background: radial-gradient(ellipse 130% 62% at 50% 42%, rgba(4, 11, 19, 0.93) 0%, rgba(4, 11, 19, 0.82) 55%, rgba(4, 11, 19, 0.46) 100%); }
+.kho-khung { position: absolute; left: 0; right: 0; top: calc(var(--st) + 112px); bottom: calc(var(--sb) + 246px); display: flex; flex-direction: column; align-items: center; }
+.kho-san { position: relative; flex: 1; width: 100%; min-height: 0; }
+
+/* Be sang duoi khau sung */
+.kho-anh, .kho-be { position: absolute; left: 50%; pointer-events: none; transition: opacity 0.2s ease; }
+.kho-anh { top: 50%; width: 118%; height: 96%; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(var(--mau), 0.26), rgba(var(--mau), 0.08) 55%, transparent); }
+.kho-be { bottom: 2%; width: min(76%, 330px); height: 44px; transform: translateX(-50%); border-radius: 50%; border: 2px solid rgba(var(--mau), 0.85); background: radial-gradient(closest-side, rgba(var(--mau), 0.42), rgba(var(--mau), 0.06) 78%, transparent); box-shadow: 0 0 22px rgba(var(--mau), 0.55), inset 0 0 16px rgba(var(--mau), 0.4); }
+.kho-be::after { content: ""; position: absolute; inset: 7px 26px; border-radius: 50%; border: 1.4px dashed rgba(var(--mau), 0.7); }
+
+.kho-sung { position: absolute; left: 50%; top: 47%; width: min(77%, 350px); height: 92%; border: none; background: none; will-change: transform, opacity; }
+.kho-sung img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+.kho-mui { position: absolute; top: 47%; width: 44px; height: 76px; margin-top: -38px; z-index: 4; opacity: 0.8; }
+.kho-mui::after { content: ""; position: absolute; top: 50%; left: 50%; width: 14px; height: 14px; border: solid rgb(var(--mau)); border-width: 3px 3px 0 0; }
+.kho-mui.la-trai { left: calc(var(--sl) - 8px); }
+.kho-mui.la-phai { right: -8px; }
+.kho-mui.la-trai::after { transform: translate(-30%, -50%) rotate(-135deg); }
+.kho-mui.la-phai::after { transform: translate(-70%, -50%) rotate(45deg); }
+
+.kho-chu { flex: none; width: min(88%, 340px); display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 6px; }
+.kho-ten { font-size: 31px; font-weight: 800; letter-spacing: 0.05em; line-height: 1.15; color: #fff; text-shadow: 0 0 18px rgba(var(--mau), 0.95), 0 2px 5px rgba(0, 0, 0, 0.9); }
+.kho-ta { font-size: 15.5px; font-weight: 500; line-height: 1.35; color: #d8edf4; }
+.kho-so { width: 100%; margin: 11px 0 13px; display: grid; gap: 7px; }
+.kho-so > div { display: grid; grid-template-columns: 82px 1fr; align-items: center; gap: 10px; font-size: 12px; font-weight: 700; text-align: left; color: #c3dde6; }
+.kho-so i { height: 9px; overflow: hidden; background: rgba(170, 215, 230, 0.2); -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 3px), transparent calc(10% - 3px) 10%); mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 3px), transparent calc(10% - 3px) 10%); }
+.kho-so b { display: block; height: 100%; background: rgb(var(--mau)); transform-origin: left; transition: transform 0.26s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.kho-moi { min-width: 176px; padding: 10px 20px; font-size: 16px; font-weight: 800; letter-spacing: 0.05em; color: #04121a; background: rgb(var(--mau)); box-shadow: 0 0 20px rgba(var(--mau), 0.5); clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+.la-dang-cam .kho-moi { color: rgb(var(--mau)); background: rgba(var(--mau), 0.16); box-shadow: none; }
+.kho-nhac { flex: none; margin-top: 11px; font-size: 13px; font-weight: 500; color: rgba(214, 236, 244, 0.82); text-align: center; }
+.kho-chu.is-doi .kho-ten, .kho-chu.is-doi .kho-ta { animation: kho-chu 0.2s ease-out; }
+
+/* Mo, bo qua, lay sung */
+.kho .kho-khung { opacity: 0; }
+.kho.is-mo .kho-nen, .kho.is-mo .kho-khung { opacity: 1; }
+.kho.is-mo .kho-san { animation: kho-vao 0.26s cubic-bezier(0.16, 0.9, 0.3, 1); }
+.kho.is-mo .kho-chu, .kho.is-mo .kho-nhac { animation: kho-len 0.28s cubic-bezier(0.16, 0.9, 0.3, 1); }
+.kho.is-dong { pointer-events: none; }
+.kho.is-dong .kho-nen, .kho.is-dong .kho-khung { opacity: 0 !important; transition: opacity 0.16s ease, transform 0.16s ease; }
+.kho.is-lay { pointer-events: none; }
+.kho.is-lay .kho-nen, .kho.is-lay .kho-chu, .kho.is-lay .kho-nhac, .kho.is-lay .kho-be, .kho.is-lay .kho-anh, .kho.is-lay .kho-mui, .kho.is-lay .kho-sung:not(.la-lay) { opacity: 0 !important; transition: opacity 0.14s ease; }
+.kho-sung.la-lay { opacity: 1 !important; }
+.kho-sung.la-lay img { animation: kho-lay 0.26s cubic-bezier(0.5, 0, 0.8, 0.5) forwards; }
+@keyframes kho-vao { from { transform: translateX(26%) scale(0.9); opacity: 0; } }
+@keyframes kho-len { from { transform: translateY(16px); opacity: 0; } }
+@keyframes kho-chu { from { transform: translateX(14px); opacity: 0; } }
+@keyframes kho-lay { 28% { transform: scale(1.09); filter: brightness(1.7); } to { transform: translate(26%, 95%) scale(0.72); opacity: 0; } }
+
+/* Trong luc chon: lam mo nhung thu khong dung toi */
+.arc-btn, .ammo-column, .reticle, .dau-lop { transition: opacity 0.16s ease, transform 0.1s ease; }
+.dang-chon-sung .arc-btn-aim, .dang-chon-sung .arc-btn-reload { opacity: 0.18; pointer-events: none; }
+.dang-chon-sung .reticle, .dang-chon-sung .toast { opacity: 0 !important; }
+.dang-chon-sung .dau-lop, .dang-chon-sung .ammo-column { opacity: 0.18; }
+.dang-chon-sung .arc-btn-swap { border-color: #fff; box-shadow: 0 0 20px rgba(0, 240, 255, 0.8), inset 0 0 14px rgba(0, 240, 255, 0.4); }
+
+@media (orientation: portrait) and (max-height: 740px) {
+  .kho-khung { top: calc(var(--st) + 82px); bottom: calc(var(--sb) + 236px); }
+  .kho-ten { font-size: 25px; }
+  .kho-ta { display: none; }
+  .kho-so { grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 7px 0 9px; }
+  .kho-so > div { grid-template-columns: 1fr; gap: 4px; font-size: 11px; text-align: center; }
+  .kho-moi { padding: 7px 18px; font-size: 14px; }
+  .kho-nhac { margin-top: 7px; font-size: 12px; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .kho-khung { right: calc(var(--sr) + 256px); top: calc(var(--st) + 46px); bottom: calc(var(--sb) + 8px); }
+  .kho-nen { background: radial-gradient(ellipse 80% 120% at 34% 54%, rgba(4, 11, 19, 0.93) 0%, rgba(4, 11, 19, 0.82) 60%, rgba(4, 11, 19, 0.46) 100%); }
+  .kho-sung { width: min(64%, 340px); }
+  .kho-be { height: 32px; width: min(56%, 300px); }
+  .kho-chu { width: min(92%, 470px); padding-top: 2px; }
+  .kho-ten { font-size: 25px; }
+  .kho-ta { font-size: 14px; }
+  .kho-so { grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 6px 0 8px; }
+  .kho-so > div { grid-template-columns: 1fr; gap: 4px; font-size: 11px; text-align: center; }
+  .kho-moi { padding: 6px 18px; font-size: 14px; }
+  .kho-nhac { margin-top: 6px; font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kho *, .kho.is-mo .kho-san { animation-duration: 0.01s !important; }
+}
