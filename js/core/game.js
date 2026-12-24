@@ -21,6 +21,7 @@ export const SUNG = Object.freeze({
   may: { ten: 'SÚNG MÁY', ta: 'Giữ nút, bắn liên tục', bang: 50, nhip: 0.085, nap: 2, sat: 1, tia: 1, toa: 1.2 },
   phao: { ten: 'ĐẠI BÁC', ta: 'Nổ tung cả bầy', bang: 5, nhip: 0.85, nap: 1.6, sat: 6, tia: 1, toa: 0, no: 3 },
 });
+export const SUNG_DAU = 'may';
 export const KHO_SUNG = Object.freeze(Object.keys(SUNG));
 
 /** Quai nho duoi dat. toc: met/giay. bo: chay thang, nhen: luon cheo, coc: nhay, rua: cham ma trau */
@@ -48,7 +49,7 @@ const TYPES = {
   gunner: { hp: 2, radius: 0.56, speed: 0.12, charge: 1.8, damage: 7, points: 180 },
   tank: { hp: 4, radius: 0.75, speed: 0.08, charge: 2.3, damage: 9, points: 300 },
   boss: { hp: 20, radius: 1.45, speed: 0.055, charge: 2.2, damage: 22, points: 1500 },
-  dragon: { hp: 340, radius: 3.6, damage: 6, points: 10000 },
+  dragon: { hp: 300, radius: 3.6, damage: 6, points: 10000 },
 };
 
 const ZONES = [
@@ -165,10 +166,10 @@ function removeDead(list) {
 /** coQuai false: tran khong co quai dat, de do rieng tran rong va drone */
 export function createGame({ rng = Math.random, coQuai = true } = {}) {
   const state = {
-    phase: 'menu', hp: MAX_HP, maxHp: MAX_HP, ammo: MAG_SIZE, magSize: MAG_SIZE,
+    phase: 'menu', hp: MAX_HP, maxHp: MAX_HP, ammo: SUNG[SUNG_DAU].bang, magSize: SUNG[SUNG_DAU].bang,
     reloading: false, reloadT: 0, aiming: false, wave: 0, waveBreak: 0,
     score: 0, combo: 0, kills: 0, shots: 0, hits: 0, best: 0, time: 0,
-    drones: [], bolts: [], pickups: [], won: false, ban: null, guc: 0, sung: 'truong',
+    drones: [], bolts: [], pickups: [], won: false, ban: null, guc: 0, sung: SUNG_DAU,
   };
   let events = [];
   let nextId = 1;
@@ -306,7 +307,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
       phase: 'playing', hp: MAX_HP, ammo: bang, magSize: bang, reloading: false, reloadT: 0,
       aiming: false, wave: wave - 1, waveBreak: 0, score: 0, combo: 0, kills: 0, won: false,
       shots: 0, hits: 0, time: 0, guc: 0,
-      ban: haiNguoi ? { hp: MAX_HP, maxHp: MAX_HP, guc: 0, combo: 0, kills: 0, shots: 0, hits: 0, ammo: MAG_SIZE, reloading: false, aiming: false, sung: 'truong' } : null,
+      ban: haiNguoi ? { hp: MAX_HP, maxHp: MAX_HP, guc: 0, combo: 0, kills: 0, shots: 0, hits: 0, ammo: SUNG[SUNG_DAU].bang, reloading: false, aiming: false, sung: SUNG_DAU } : null,
     });
     luotNham = 0;
     theFire = 0.6;
@@ -540,7 +541,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
       m.cooldown -= dt;
       if (m.cooldown <= 1e-9 && charging < (state.ban ? 3 : 2)) {
         d.charging = 1e-9;
-        m.duration = d.phase === 3 ? 1.7 : 2.2;
+        m.duration = d.phase === 3 ? 2.2 : 2.7;
         m.weakDamage = 0;
         eventAt('dragonCharge', d);
       }

@@ -15,6 +15,7 @@ function seeded() {
 function newGame() {
   const game = createGame({ rng: seeded() });
   game.start();
+  game.doiSung('truong');
   game.drainEvents();
   return game;
 }
@@ -311,6 +312,7 @@ test('a bolt in front of a drone can be shot down', () => {
 function dragonGame(rng = seeded()) {
   const game = createGame({ rng, coQuai: false });
   game.start({ wave: 3 });
+  game.doiSung('truong');
   return game;
 }
 
@@ -475,7 +477,7 @@ test('8 weak damage does not stun, 9 in a single subsequent charge cancels breat
   g.fire(aim(point(d, 0, -0.9, 0)));
   assert.equal(d.stagger, 0);
   assert.ok(d.charging);
-  g.step(2.2 + 0.45 + 5);
+  g.step(2.7 + 0.45 + 5);
   assert.ok(d.charging);
   assert.equal(g.drainEvents().filter(e => e.type === 'dragonBreath').length, 1);
   core(); core();
@@ -504,7 +506,7 @@ for (const phase of [1, 2, 3]) {
     assert.equal(d.charging, 0);
     g.step(0.01);
     assert.ok(d.charging);
-    g.step(phase === 3 ? 1.69 : 2.19);
+    g.step(phase === 3 ? 2.19 : 2.69);
     assert.ok(d.charging > 0.99);
     assert.equal(g.state.bolts.length, 0);
     g.step(0.01);
@@ -539,7 +541,7 @@ test('phase thresholds, one heal, escorts and simultaneous charge cap', () => {
   state.hp = 40;
   for (const phase of [2,3]) {
     if (phase === 3) state.drones.length = 1;
-    d.hp = Math.ceil(d.maxHp * (phase === 2 ? 0.66 : 0.33)) + 1;
+    d.hp = Math.ceil(d.maxHp * (phase === 2 ? 0.66 : 0.33)) + 2;
     const dir = aim(point(d, 0, -0.8, 0));
     g.fire(dir);
     assert.equal(d.phase, phase - 1);
@@ -565,7 +567,7 @@ test('dragon death clears threats, locks combat and wins exactly once after 2.6 
   const g = dragonGame(() => 0);
   const { state } = g;
   const d = state.drones[0];
-  g.step(7.3);
+  g.step(7.8);
   assert.ok(state.bolts.length);
   d.hp = 1;
   g.fire(aim(point(d, 0, -1.9, 0.1)));
@@ -661,4 +663,16 @@ test('main routes start and restart, guards storage, pans and vibrates on dragon
     frame(2);
     assert.equal(over?.won, true);
   }
+});
+
+test('new match starts with machine gun and solo dragon has 300 hp', () => {
+  const game = createGame();
+  game.start({ wave: 3 });
+  assert.equal(game.state.drones.find(d => d.type === 'dragon').maxHp, 300);
+  assert.equal(game.state.sung, 'may');
+  assert.equal(game.state.ammo, 50);
+  game.doiSung('truong');
+  game.start();
+  assert.equal(game.state.sung, 'truong');
+  assert.equal(game.state.ammo, 20);
 });

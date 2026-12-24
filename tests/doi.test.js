@@ -75,3 +75,15 @@ test('ma QR: dung mau da doi chieu voi thu vien qrcode, doi mot ky tu thi khac',
   const bam = (chu) => createHash('sha256').update(maQR(chu, 3).map((h) => Array.from(h, Number).join('')).join('/')).digest('hex').slice(0, 16);
   assert.equal(bam('https://huydq269-sudo.github.io/ban-drone-ar/?phong=1234'), '27c5bbbab305c487'); assert.notEqual(bam('https://huydq269-sudo.github.io/ban-drone-ar/?phong=1235'), '27c5bbbab305c487');
 });
+
+test('host and guest start with matching machine guns', () => {
+  const host = createHostGame(createGame(), () => {});
+  const guest = createGuestGame(() => {});
+  for (const player of [host, guest]) {
+    player.start({wave: 1});
+    for (const n of [player.state, player.state.ban]) {
+      assert.equal(n.sung, 'may');
+      assert.equal(n.ammo, 50);
+    }
+  }
+});

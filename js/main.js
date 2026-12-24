@@ -196,7 +196,7 @@ function boot() {
     const permission = orientation.requestPermission();
     audio.unlock();
     ui.showScreen('loading');
-    const results = await Promise.all([permission, cameraOrSkip(cameraAvailable || cameraFeed.start())]);
+    const results = await Promise.all([permission, cameraOrSkip(cameraAvailable || cameraFeed.start()), view.ready]);
     cameraAvailable = results[1];
   }
 

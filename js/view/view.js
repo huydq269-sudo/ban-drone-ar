@@ -23,7 +23,9 @@ export function createView(canvas) {
   renderer.toneMappingExposure = 1.18;
 
   // May yeu thi tu giam do net, khong tu tang lai
-  let tranNet = Math.min(window.devicePixelRatio || 1, 2), gopMs = 0, soKhung = 0, lanTruoc = 0;
+  const camUng = window.matchMedia('(pointer: coarse)').matches;
+  let tranNet = Math.min(window.devicePixelRatio || 1, camUng ? 1.75 : 2);
+  let gopMs = 0, soKhung = 0, cham = 0, lanTruoc = 0;
 
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(RONG, 1, 0.05, 65);
   scene.add(camera);
@@ -47,13 +49,22 @@ export function createView(canvas) {
     rong = Math.max(1, Math.floor(w || window.innerWidth || 1)); cao = Math.max(1, Math.floor(h || window.innerHeight || 1)); aspect = rong / cao;
     fovGoc = aspect < 1 ? RONG : Math.max(36, 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(RONG / 2)) / aspect) * THREE.MathUtils.RAD2DEG);
     camera.aspect = aspect; camera.fov = fovGoc; camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, tranNet)); renderer.setSize(rong, cao, false); gun.setAspect(aspect, fovGoc);
+    const tyLe = Math.min(window.devicePixelRatio || 1, tranNet);
+    if (renderer.getPixelRatio() !== tyLe || canvas.width !== Math.floor(rong * tyLe) || canvas.height !== Math.floor(cao * tyLe)) {
+      renderer.setDrawingBufferSize(rong, cao, tyLe);
+    }
+    gun.setAspect(aspect, fovGoc);
   }
   function giuMuot() {
     const now = performance.now(), d = now - lanTruoc; lanTruoc = now; if (!(d > 0 && d < 200)) return;
-    gopMs += d; if (++soKhung < 60) return;
-    const tb = gopMs / soKhung; gopMs = soKhung = 0;
-    if (tb > 22 && tranNet > 1.25) { tranNet = Math.max(1.25, tranNet - 0.25); renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, tranNet)); renderer.setSize(rong, cao, false); }
+    gopMs += d; if (d > 34) cham++;
+    if (++soKhung < 45) return;
+    const quaTai = gopMs / soKhung > 22 || cham >= 5;
+    gopMs = soKhung = cham = 0;
+    if (quaTai && tranNet > 1.25) {
+      tranNet = Math.max(1.25, tranNet - 0.25);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, tranNet));
+    }
   }
 
   const gocCam = new THREE.Euler(), viTri = new THREE.Vector3(), gocXoay = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -112,13 +123,42 @@ export function createView(canvas) {
   // Lop trong suot hai mat: ve mot luot. Mac dinh three.js ve hai luot va dich lai shader moi khung hinh
   scene.traverse((o) => { if (o.material?.transparent && o.material.side === THREE.DoubleSide) o.material.forceSinglePass = true; });
   resize(canvas.clientWidth, canvas.clientHeight);
-  // Dich shader o nen de menu bam duoc ngay; xong moi ve khung dau. Qua 6 giay ma may khong bao xong thi cu ve.
-  // Ve thu rong mot lan o ngoai tam nhin de day luoi va anh len chip do hoa san, luc rong sa xuong khong bi khung.
-  const xong = () => {
-    if (sanSang) return; sanSang = true;
-    scene.traverse((o) => { for (const m of [o.material].flat()) if (m?.map?.image) renderer.initTexture(m.map); }); // day san anh cua moi khau sung va quai, doi sung khong bi khung
-    const r = longThan.root; r.position.set(0, -400, 0); r.visible = true; renderer.render(scene, camera); longThan.hide();
-  };
-  renderer.compileAsync(scene, camera).then(xong, xong); setTimeout(xong, 6000);
-  return { camera, resize, render, handleEvent, reset, info, setAllySide: dongDoi.datPhia, onCue(fn) { baoNhip = fn; } };
+  // Nạp từng nhóm ảnh trong lúc biên dịch shader, kể cả ảnh quái và nhiễu lửa
+  // nằm trong uniforms. Nhiều lớp dùng chung ảnh nên chỉ nạp mỗi ảnh một lần.
+  const ready = new Promise((resolve) => {
+    const anh = new Set();
+    scene.traverse((o) => {
+      if (!o.material) return;
+      for (const m of [o.material].flat()) {
+        if (m.map) anh.add(m.map);
+        for (const u of Object.values(m.uniforms ?? {})) if (u.value?.isTexture) anh.add(u.value);
+      }
+    });
+    function nap() {
+      if (sanSang) return;
+      const batDau = performance.now();
+      for (const tex of anh) {
+        anh.delete(tex);
+        if (tex.image) renderer.initTexture(tex);
+        if (performance.now() - batDau > 4) break;
+      }
+      if (anh.size) requestAnimationFrame(nap);
+      else daNap();
+    }
+    function xong() {
+      if (sanSang) return;
+      clearTimeout(han);
+      const r = longThan.root;
+      r.position.set(0, -400, 0); r.visible = true;
+      renderer.render(scene, camera);
+      longThan.hide();
+      sanSang = true;
+      resolve();
+    }
+    const han = setTimeout(xong, 6000);
+    let daNap;
+    const taiAnh = new Promise((done) => { daNap = done; requestAnimationFrame(nap); });
+    Promise.all([renderer.compileAsync(scene, camera), taiAnh]).then(xong, xong);
+  });
+  return { camera, resize, render, handleEvent, reset, info, ready, setAllySide: dongDoi.datPhia, onCue(fn) { baoNhip = fn; } };
 }

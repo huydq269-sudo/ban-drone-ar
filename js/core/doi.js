@@ -5,7 +5,7 @@
  *
  * Tin giua hai may: k = khung hinh tran (kenh nhanh, mat cung duoc) · sk = su kien · ban = phat ban cua khach · tt = dan cua khach
  */
-import { CHO_DUNG, HOI_SINH, KHO_SUNG, MAG_SIZE, SUNG, coSung, tinhPhat } from './game.js';
+import { CHO_DUNG, HOI_SINH, KHO_SUNG, SUNG_DAU, SUNG, coSung, tinhPhat } from './game.js';
 
 const NHIP = 0.05;   // chu gui 20 khung moi giay
 const LUI = 0.1;     // khach ve lui 0,1 giay de luon co hai khung ma noi muot
@@ -65,9 +65,9 @@ export function createHostGame(game, gui) {
 }
 
 export function createGuestGame(gui, { best = 0 } = {}) {
-  const banMoi = () => ({ hp: 100, maxHp: 100, guc: 0, combo: 0, kills: 0, shots: 0, hits: 0, ammo: MAG_SIZE, reloading: false, aiming: false, sung: 'truong' });
-  const state = { phase: 'menu', hp: 100, maxHp: 100, ammo: MAG_SIZE, magSize: MAG_SIZE, reloading: false, reloadT: 0, aiming: false, wave: 0, waveBreak: 0,
-    score: 0, combo: 0, kills: 0, shots: 0, hits: 0, best, time: 0, drones: [], bolts: [], pickups: [], won: false, ban: banMoi(), guc: 0, sung: 'truong' };
+  const banMoi = () => ({ hp: 100, maxHp: 100, guc: 0, combo: 0, kills: 0, shots: 0, hits: 0, ammo: SUNG[SUNG_DAU].bang, reloading: false, aiming: false, sung: SUNG_DAU });
+  const state = { phase: 'menu', hp: 100, maxHp: 100, ammo: SUNG[SUNG_DAU].bang, magSize: SUNG[SUNG_DAU].bang, reloading: false, reloadT: 0, aiming: false, wave: 0, waveBreak: 0,
+    score: 0, combo: 0, kills: 0, shots: 0, hits: 0, best, time: 0, drones: [], bolts: [], pickups: [], won: false, ban: banMoi(), guc: 0, sung: SUNG_DAU };
   const coDrone = new Map(), coDan = new Map(), daMat = new Set();
   let hang = [], dem = [], phat = null, nap = 0, xong = false, tuoi = 0, lan = 0;
   const baoDan = () => gui({ t: 'tt', a: state.ammo, r: state.reloading ? 1 : 0, g: state.sung });

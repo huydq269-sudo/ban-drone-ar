@@ -1,6 +1,7 @@
 # Ghi chú nội bộ, không đưa lên GitHub
 CLAUDE.md
 HISTORY.md
+AGENTS.md
 docs/
 .claude/
 .netlify/
