@@ -6,6 +6,7 @@ import { createView } from './view/view.js';
 import { createAudio } from './audio.js';
 import { createUI } from './ui.js';
 import { createDoiMay } from './doi-may.js';
+import { createDieuKhienDau } from './dieu-khien-dau.js';
 
 const ui = createUI();
 const mot = createGame();
@@ -121,6 +122,8 @@ function boot() {
     try { navigator.vibrate?.(ms); } catch { /* Optional hardware. */ }
   }
 
+  const dau = createDieuKhienDau({ view, audio, ui, video: document.getElementById('cam'), rung: vibrate });
+
   // Tung nhip thay pin cua khau sung: keu, rung va nay man hinh dung luc
   view.onCue(cue => {
     if (state.phase !== 'playing') return;
@@ -132,6 +135,7 @@ function boot() {
 
   function deliverEvents() {
     for (const ev of game.drainEvents()) {
+      if (state.dau && dau.suKien(ev)) continue;
       view.handleEvent(ev);
       if (ev.type === 'banShot') continue; // may cua dong doi da keu ngay ben canh
       const own = !ev.ban;
@@ -153,6 +157,11 @@ function boot() {
         toast.style.display = 'none';
         stopControls();
         releaseWakeLock();
+        if (state.dau) {
+          ui.showScreen('phong');
+          dau.hud.ketQua({ thang: ev.won, diem: ev.diem, chinhXac: state.shots ? state.hits / state.shots : 0 }, { lai: dauLai, nha: home });
+          continue;
+        }
         doi.ghiKet(ev);
         if (startWave === 1) {
           try { localStorage.setItem(doi.trongTran ? BEST_DOI : BEST_KEY, String(state.best)); } catch { /* Optional storage. */ }
@@ -228,6 +237,12 @@ function boot() {
     }
   }
 
+  function dauLai() {
+    if (doi.choiLai()) return;
+    home();
+    notice('Bạn kia đã rời phòng.');
+  }
+
   function pause(remote = false) {
     if (state.phase !== 'playing') return;
     game.pause();
@@ -291,7 +306,9 @@ function boot() {
     moThietBi: openDevices,
     vaoTran: enterMatch,
     doiGame,
-    dungLai: (remote) => { if (remote) pause(true); else { stopControls(); toast.style.display = 'none'; } },
+    dungLai: (remote) => { if (remote) pause(true); else { stopControls(); toast.style.display = 'none'; dau.hud.dongKetQua(); } },
+    dau,
+    coCamera: () => cameraAvailable,
     choiTiep: () => resume(true),
     veNha: home,
     baoTin: notice,
@@ -357,7 +374,7 @@ function boot() {
   resize();
 
   function updateAim() {
-    aimInfo.onTarget = state.phase === 'playing' && hasTarget(state, direction);
+    aimInfo.onTarget = state.dau ? game.coDich(direction) : state.phase === 'playing' && hasTarget(state, direction);
     let count = 0, quaiGan = 0;
     const vertical = Math.tan(view.camera.fov * Math.PI / 360);
     const horizontal = vertical * view.camera.aspect;
@@ -400,6 +417,7 @@ function boot() {
     } else if (state.phase === 'over') {
       deliverEvents(); // may khach nhan tin het tran qua mang, ngoai game.step
     }
+    dau.khung(state, direction, dt);
     ui.update(state, aimInfo);
     doi.hud(state);
     view.render(state, dt);
@@ -407,7 +425,7 @@ function boot() {
   }
 
   if (query.get('debug') === '1') {
-    window.__game = { get game() { return game; }, view, ui, doi, look(yawRad, pitchRad) { orientation.look(yawRad, pitchRad); updateCamera(0); } };
+    window.__game = { get game() { return game; }, view, ui, doi, dau, look(yawRad, pitchRad) { orientation.look(yawRad, pitchRad); updateCamera(0); } };
   }
   ui.showScreen('menu');
   doi.moBangLink(query.get('phong'));
