@@ -102,7 +102,7 @@ void main(){
 
 function slot(){
   return {id:null,type:'',age:0,x:0,y:0,z:0,r:0,phase:0,bank:0,vy:0,vz:0,
-    hit:0,seen:false,tail:0,bite:0};
+    hit:0,seen:false,tail:0,bite:0,xoe:0};
 }
 export function createQuai(scene,kit={}){
   const root=new T.Group(); scene.add(root);
@@ -126,7 +126,7 @@ export function createQuai(scene,kit={}){
     for(let i=0;i<LIVE;i++)if(live[i].id===null){
       const a=live[i];a.id=id;a.type=type;a.age=age;
       a.phase=(Number(id)||i)*2.39996%6.28319;
-      a.hit=a.bank=a.vy=a.vz=a.tail=a.bite=0;
+      a.hit=a.bank=a.vy=a.vz=a.tail=a.bite=a.xoe=0;
       return a;
     }
   }
@@ -140,7 +140,7 @@ export function createQuai(scene,kit={}){
       const b=dead[cursor];cursor=(cursor+1)%DEAD;
       b.id=e.id;b.type=e.droneType;b.x=e.x;b.y=e.y;b.z=e.z;
       b.age=0;b.phase=a?.phase??0;b.bank=a?.bank??0;b.tail=a?.tail??0;
-      b.r=QUAI[b.type].radius;b.vy=b.vz=b.hit=b.bite=0;
+      b.r=QUAI[b.type].radius;b.vy=b.vz=b.hit=b.bite=b.xoe=0;
       if(a)a.id=null;
     }
   }
@@ -162,8 +162,9 @@ export function createQuai(scene,kit={}){
     const p=parts[LOAI_QUAI.indexOf(type)],phase=a.phase;
     const glide=smooth((.4-a.vy)/.84);
     const amp=bee||beetle?1:(1-.89*glide)*(bat?.67+.33*Math.sin(.29*phase):1);
-    const load=smooth(a.bite/.35),dive=smooth((a.bite-.42)/.25),fold=smooth(death*3);
-    const lift=load*(1-dive),wave=Math.sin(phase),roll=a.bank+.28*a.hit*Math.sin(10*a.hit);
+    // xoe: can xong charging ve 0 ngay, canh phai xoe dan ra chu khong bat mot phat
+    const du=smooth(a.xoe),wind=smooth(a.bite/.35),load=Math.max(wind,du),dive=Math.max(smooth((a.bite-.42)/.25),du),fold=smooth(death*3);
+    const lift=wind*(1-dive),wave=Math.sin(phase),roll=a.bank+.28*a.hit*Math.sin(10*a.hit);
     bite=load;alpha=smooth(a.age/.3);flash=Math.max(0,2*a.hit-1);
     if(death){alpha=1-smooth((death-.35)/.65);flash=Math.max(0,1-death*9)}
     const r=a.r*(1-.44*death*death),recoil=1+.048*Math.sin(a.hit*Math.PI);
@@ -210,7 +211,7 @@ export function createQuai(scene,kit={}){
       a.vy+=k*(Math.tanh(d.vy||0)-a.vy);
       a.vz+=k*(-(d.x*vx+d.z*vz)/dist-a.vz);
       a.tail+=(1-Math.exp(-5*dt))*(a.bank*.84-a.tail);
-      a.bite=d.charging||0;a.hit=Math.max(d.flash||0,a.hit-dt*5,0);
+      a.bite=d.charging||0;a.xoe=a.bite>.42?clamp((a.bite-.42)/.25):Math.max(0,a.xoe-dt*3.2);a.hit=Math.max(d.flash||0,a.hit-dt*5,0);
       const hz=d.type==='doi'?5.6:d.type==='ong'?13.4:d.type==='bocanh'?8.8:2.13;
       a.phase+=dt*6.283185*hz*(1+.055*Math.sin(a.id*7.82)+.075*a.vy)*(1-.85*a.hit);
       draw(a,0);
