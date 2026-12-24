@@ -13,8 +13,8 @@ const LOI = {
   day: ['Phòng đã đủ người', 'Phòng này đang có hai người chơi rồi.'],
   khongNoiDuoc: ['Hai máy chưa nối được', 'Cho cả hai máy vào chung một wifi rồi thử lại. Dùng 4G thường hay bị chặn.'],
   mangLoi: ['Không có mạng', 'Kiểm tra wifi hoặc 4G rồi thử lại.'],
-  khongCamera: ['Chưa mở được camera', 'Chế độ bắn nhau cần camera để nhận ra bạn kia. Cho phép dùng camera rồi thử lại.'],
-  khongNhan: ['Chưa tải được bộ nhận người', 'Kiểm tra mạng rồi thử lại. Nếu vẫn vậy thì điện thoại này chưa chạy được chế độ bắn nhau.'],
+  khongCamera: ['Chưa mở được camera', 'Chế độ So tài cần camera để nhận ra bạn kia. Cho phép dùng camera rồi thử lại.'],
+  khongNhan: ['Chưa tải được bộ nhận người', 'Kiểm tra mạng rồi thử lại. Nếu vẫn vậy thì điện thoại này chưa chạy được chế độ So tài.'],
   banCu: ['Máy kia đang giữ bản cũ', 'Tải lại trang trên máy bạn kia rồi vào phòng lại.'],
 };
 
