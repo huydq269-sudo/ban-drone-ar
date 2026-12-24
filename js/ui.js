@@ -1,4 +1,11 @@
 import { SUNG } from './core/game.js';
+import { playIntroCue } from './audio.js';
+
+const HERO_KEY = 'ban_drone_hero';
+const HERO_IMG = {
+  xanh: './assets/anh-hung-xanh.webp',
+  do: './assets/anh-hung-do.webp',
+};
 
 /**
  * Bang so va cac man hinh.
@@ -52,6 +59,14 @@ export function createUI() {
   const menuBestWrap = document.getElementById('menu-best');
   const menuBestVal = document.getElementById('menu-best-val');
   const btnStart = document.getElementById('btn-start');
+  const heroBtnXanh = document.getElementById('hero-pick-xanh');
+  const heroBtnDo = document.getElementById('hero-pick-do');
+  const heroTagXanh = heroBtnXanh ? heroBtnXanh.querySelector('.hero-tag-state') : null;
+  const heroTagDo = heroBtnDo ? heroBtnDo.querySelector('.hero-tag-state') : null;
+  const hudHeroBadge = document.getElementById('hud-hero-badge');
+  const hudHeroImg = document.getElementById('hud-hero-img');
+  const introOverlay = document.getElementById('intro-overlay');
+  const bossCutin = document.getElementById('boss-cutin');
 
   // Loading elements
   const loadingTitle = document.getElementById('loading-title');
@@ -166,6 +181,155 @@ export function createUI() {
   let currentScreen = 'menu';
   let muted = false;
   let firePointerId = null;
+
+  const skipIntroByUrl = typeof location !== 'undefined'
+    && new URLSearchParams(location.search).get('debug') === '1';
+  let selectedHero = 'xanh';
+  try {
+    const savedHero = localStorage.getItem(HERO_KEY);
+    if (savedHero === 'do' || savedHero === 'xanh') selectedHero = savedHero;
+  } catch (_) {
+    // Storage may be disabled in private mode
+  }
+  let introActive = false;
+  let introTimers = [];
+  let bossCutinPlayed = false;
+  let pendingBossCutin = false;
+  let bossCutinTimer = 0;
+
+  function applyHeroUI(hero) {
+    const isDo = hero === 'do';
+    if (heroBtnXanh) {
+      heroBtnXanh.classList.toggle('is-selected', !isDo);
+      heroBtnXanh.setAttribute('aria-pressed', String(!isDo));
+    }
+    if (heroBtnDo) {
+      heroBtnDo.classList.toggle('is-selected', isDo);
+      heroBtnDo.setAttribute('aria-pressed', String(isDo));
+    }
+    if (heroTagXanh) heroTagXanh.textContent = isDo ? 'CHẠM ĐỂ CHỌN' : 'ĐÃ CHỌN';
+    if (heroTagDo) heroTagDo.textContent = isDo ? 'ĐÃ CHỌN' : 'CHẠM ĐỂ CHỌN';
+    if (hudHeroBadge) {
+      hudHeroBadge.classList.toggle('is-xanh', !isDo);
+      hudHeroBadge.classList.toggle('is-do', isDo);
+    }
+    if (hudHeroImg) hudHeroImg.src = isDo ? HERO_IMG.do : HERO_IMG.xanh;
+  }
+
+  function selectHero(hero) {
+    const next = hero === 'do' ? 'do' : 'xanh';
+    selectedHero = next;
+    try {
+      localStorage.setItem(HERO_KEY, next);
+    } catch (_) {
+      // Storage may be disabled
+    }
+    applyHeroUI(next);
+    playIntroCue('select');
+  }
+
+  applyHeroUI(selectedHero);
+  if (heroBtnXanh) {
+    heroBtnXanh.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectHero('xanh');
+    });
+  }
+  if (heroBtnDo) {
+    heroBtnDo.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectHero('do');
+    });
+  }
+
+  function clearIntroTimers() {
+    for (let i = 0; i < introTimers.length; i++) clearTimeout(introTimers[i]);
+    introTimers.length = 0;
+  }
+
+  function stopBossCutin() {
+    clearTimeout(bossCutinTimer);
+    bossCutinTimer = 0;
+    if (bossCutin) {
+      bossCutin.classList.remove('is-active');
+      bossCutin.hidden = true;
+    }
+  }
+
+  function triggerBossCutin() {
+    if (bossCutinPlayed) return;
+    if (introActive) {
+      pendingBossCutin = true;
+      return;
+    }
+    bossCutinPlayed = true;
+    pendingBossCutin = false;
+    if (!bossCutin) return;
+    bossCutin.hidden = false;
+    bossCutin.classList.remove('is-active');
+    void bossCutin.offsetWidth;
+    bossCutin.classList.add('is-active');
+    playIntroCue('cutin');
+    clearTimeout(bossCutinTimer);
+    bossCutinTimer = setTimeout(stopBossCutin, 1360);
+  }
+
+  function stopIntro() {
+    const wasActive = introActive;
+    introActive = false;
+    clearIntroTimers();
+    if (introOverlay) {
+      introOverlay.hidden = true;
+      introOverlay.classList.remove('is-p1', 'is-p2', 'is-p3', 'is-out');
+    }
+    if (wasActive && pendingBossCutin && currentScreen === 'hud') {
+      triggerBossCutin();
+    }
+  }
+
+  function startIntro() {
+    if (skipIntroByUrl || !introOverlay) return;
+    stopIntro();
+    introActive = true;
+    introOverlay.hidden = false;
+    introOverlay.classList.remove('is-p2', 'is-p3', 'is-out');
+    introOverlay.classList.add('is-p1');
+    playIntroCue('alarm');
+    introTimers.push(setTimeout(() => {
+      if (!introActive) return;
+      introOverlay.classList.remove('is-p1');
+      introOverlay.classList.add('is-p2');
+      playIntroCue('clash');
+    }, 800));
+    introTimers.push(setTimeout(() => {
+      if (!introActive) return;
+      introOverlay.classList.remove('is-p2');
+      introOverlay.classList.add('is-p3');
+      playIntroCue('visor');
+    }, 1800));
+    introTimers.push(setTimeout(() => {
+      if (!introActive) return;
+      introOverlay.classList.add('is-out');
+    }, 2500));
+    introTimers.push(setTimeout(() => {
+      if (!introActive) return;
+      stopIntro();
+    }, 2820));
+  }
+
+  if (introOverlay) {
+    introOverlay.addEventListener('pointerdown', (e) => {
+      if (!introActive) return;
+      e.preventDefault();
+      e.stopPropagation();
+      stopIntro();
+    });
+  }
+  window.addEventListener('keydown', (e) => {
+    if (!introActive) return;
+    e.preventDefault();
+    stopIntro();
+  });
 
   let hitTimer = 0;
   let damageTimer = 0;
@@ -340,11 +504,18 @@ export function createUI() {
   }
 
   function showScreen(name, data) {
+    const prevScreen = currentScreen;
     if (name !== 'hud') {
       releaseHeldInputs();
+      stopIntro();
+      stopBossCutin();
+    }
+    if (name === 'menu' || name === 'loading' || name === 'over') {
+      bossCutinPlayed = false;
+      pendingBossCutin = false;
     }
     currentScreen = name;
-    // Man bat dau co nen ra-da rieng; luc dang tai thi giu nguyen nen cu
+    // Man bat dau co nen chon chien binh rieng; luc dang tai thi giu nguyen nen cu
     if (name !== 'loading') document.body.classList.toggle('mode-menu', name === 'menu' || name === 'error');
 
     for (const key in screens) {
@@ -353,6 +524,10 @@ export function createUI() {
       const active = key === name;
       el.hidden = !active;
       el.classList.toggle('is-active', active);
+    }
+
+    if (name === 'hud' && prevScreen !== 'paused' && prevScreen !== 'hud') {
+      startIntro();
     }
 
     if (name === 'menu') {
@@ -395,11 +570,13 @@ export function createUI() {
   function updateBoss(state) {
     let d = null;
     for (const x of state.drones || []) if (x.type === 'dragon') { d = x; break; }
+    if (!d && (state.wave || 1) < 3) bossCutinPlayed = false;
     if (Boolean(d) !== bossShown) {
       bossShown = Boolean(d);
       bossIntro = (state.time || 0) + 4;
       if (bossBar) bossBar.hidden = !bossShown;
       document.body.classList.toggle('has-boss', bossShown);
+      if (bossShown) triggerBossCutin();
     }
     if (!d) { bossHpShown = -1; return; }
     if (d.hp !== bossHpShown) {
@@ -805,6 +982,7 @@ export function createUI() {
         if (ev.dragon) {
           // Ten va loi nhac nam o thanh mau, khong che canh rong sa xuong
           if (waveBanner) waveBanner.hidden = true;
+          triggerBossCutin();
         } else if (ev.boss) {
           showWaveBanner(`BÀN ${w}: TRÙM XUẤT HIỆN`, 'Bắn vào lõi đỏ', true, 2400);
         } else {

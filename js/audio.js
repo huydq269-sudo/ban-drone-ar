@@ -1788,6 +1788,15 @@ function laySong(ten) {
   return song.get(ten);
 }
 
+let activeAudio = null;
+
+/** Phat am thanh giao dien (chon chien binh, canh mo dau, cut-in ban 3), luon theo nut tat tieng. */
+export function playIntroCue(cue) {
+  if (!activeAudio) return;
+  activeAudio.unlock();
+  activeAudio.handleEvent({ type: 'introCue', cue }, 0);
+}
+
 export function createAudio() {
   let ctx = null;
   let masterGain = null;
@@ -2144,6 +2153,13 @@ export function createAudio() {
     if (isMuted || !ev || !ev.type) return;
     if (!ctx) return;
     if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+      if (ev.type === 'introCue') {
+        ctx.resume().then(() => {
+          syncUnlockState();
+          if (!isMuted && ctx && ctx.state === 'running') handleEvent(ev, pan);
+        }, () => {});
+        return;
+      }
       ctx.resume().then(syncUnlockState, () => {});
       return;
     }
@@ -2158,6 +2174,37 @@ export function createAudio() {
 
       case 'no': {
         playBuffer(ensureExplosionBuffer(), out, { rate: 0.66, gain: 1 });
+        break;
+      }
+
+      case 'introCue': {
+        if (ev.cue === 'select') {
+          playNoise(masterGain, 3400, 2200, 1.8, 0.025, 0.22);
+          playTone(masterGain, 'triangle', 420, 640, 0.16, 0.14, 0, 2400);
+          playTone(masterGain, 'sine', 840, 1260, 0.18, 0.08, 0.02, 0);
+        } else if (ev.cue === 'alarm') {
+          for (const d of [0, 0.30]) {
+            playTone(masterGain, 'sawtooth', 720, 540, 0.22, 0.14, d, 1650);
+            playTone(masterGain, 'triangle', 360, 270, 0.22, 0.09, d, 1100);
+          }
+        } else if (ev.cue === 'clash') {
+          playNoise(masterGain, 420, 3600, 1.2, 0.34, 0.32);
+          playTone(masterGain, 'sawtooth', 180, 680, 0.32, 0.10, 0, 1800);
+          playTone(masterGain, 'sine', 150, 44, 0.24, 0.42, 0.34, 0);
+          playTone(masterGain, 'triangle', 880, 440, 0.22, 0.12, 0.34, 2400);
+          playNoise(masterGain, 2800, 900, 1.1, 0.14, 0.28, 0.34);
+        } else if (ev.cue === 'visor') {
+          playBuffer(ensureCueBuffer('cam'), masterGain, { rate: 0.76, gain: 0.72 });
+          playTone(masterGain, 'sine', 130, 52, 0.12, 0.28, 0, 0);
+          playTone(masterGain, 'sine', 1500, 2900, 0.22, 0.085, 0.18, 0);
+          playTone(masterGain, 'sine', 2900, 1200, 0.20, 0.07, 0.40, 0);
+          playNoise(masterGain, 3200, 4800, 2.0, 0.34, 0.08, 0.18);
+        } else if (ev.cue === 'cutin') {
+          playNoise(masterGain, 520, 4200, 1.3, 0.24, 0.26);
+          playTone(masterGain, 'triangle', 587.33, 587.33, 0.42, 0.09, 0.12, 3000);
+          playTone(masterGain, 'triangle', 880, 880, 0.42, 0.07, 0.14, 3000);
+          playTone(masterGain, 'sine', 1174.66, 1174.66, 0.40, 0.05, 0.16, 0);
+        }
         break;
       }
 
@@ -2327,7 +2374,7 @@ export function createAudio() {
 
   scheduleRemainingBuffers();
 
-  return {
+  const api = {
     unlock,
     handleEvent,
     setMuted,
@@ -2338,4 +2385,6 @@ export function createAudio() {
       setMuted(v);
     },
   };
+  activeAudio = api;
+  return api;
 }

@@ -22,12 +22,23 @@
 <body class="mode-menu">
   <div id="bg-fallback" aria-hidden="true"></div>
   <video id="cam" playsinline webkit-playsinline muted autoplay></video>
-  <!-- Nền ra-đa của màn bắt đầu -->
-  <div id="menu-bg" aria-hidden="true">
-    <div class="radar">
-      <span class="radar-net"></span>
-      <span class="radar-quet"></span>
+  <!-- Nền cắt chéo chọn chiến binh của màn bắt đầu -->
+  <div id="menu-bg" aria-label="Chọn chiến binh">
+    <button type="button" id="hero-pick-xanh" class="hero-half hero-half-xanh is-selected" data-hero="xanh" aria-pressed="true" aria-label="Chọn chiến binh Lôi Thần">
+      <img class="hero-photo" src="./assets/anh-hung-xanh.webp" alt="Chiến binh Lôi Thần" decoding="async">
+      <span class="hero-rim" aria-hidden="true"></span>
+      <span class="hero-tag"><strong class="hero-tag-name">LÔI THẦN</strong><em class="hero-tag-state">ĐÃ CHỌN</em></span>
+    </button>
+    <button type="button" id="hero-pick-do" class="hero-half hero-half-do" data-hero="do" aria-pressed="false" aria-label="Chọn chiến binh Hỏa Thần">
+      <img class="hero-photo" src="./assets/anh-hung-do.webp" alt="Chiến binh Hỏa Thần" decoding="async">
+      <span class="hero-rim" aria-hidden="true"></span>
+      <span class="hero-tag"><strong class="hero-tag-name">HỎA THẦN</strong><em class="hero-tag-state">CHẠM ĐỂ CHỌN</em></span>
+    </button>
+    <div class="hero-slash" aria-hidden="true">
+      <span class="hero-slash-core"></span>
+      <span class="hero-slash-pulse"></span>
     </div>
+    <div class="menu-scrim" aria-hidden="true"></div>
   </div>
   <canvas id="gl"></canvas>
 
@@ -86,12 +97,17 @@
 
       <!-- Góc trên trái -->
       <header class="hud-top-left">
-        <div class="wave-title">Bàn <span id="hud-wave">1</span></div>
-        <div class="stat-block" id="hud-hp-plate">
-          <div class="stat-row"><span>Giáp:</span> <strong id="hud-hp">100</strong></div>
-          <div class="slim-bar"><div class="slim-bar-fill" id="hud-hp-fill"></div></div>
+        <div class="hud-hero-badge is-xanh" id="hud-hero-badge" aria-label="Chiến binh đang chọn">
+          <img id="hud-hero-img" src="./assets/anh-hung-xanh.webp" alt="" decoding="async">
         </div>
-        <div class="stat-row score-row" id="hud-score-plate"><span>Điểm:</span> <strong id="hud-score">0</strong> <span class="hud-combo" id="hud-combo" hidden>x2</span></div>
+        <div class="hud-stats-col">
+          <div class="wave-title">Bàn <span id="hud-wave">1</span></div>
+          <div class="stat-block" id="hud-hp-plate">
+            <div class="stat-row"><span>Giáp:</span> <strong id="hud-hp">100</strong></div>
+            <div class="slim-bar"><div class="slim-bar-fill" id="hud-hp-fill"></div></div>
+          </div>
+          <div class="stat-row score-row" id="hud-score-plate"><span>Điểm:</span> <strong id="hud-score">0</strong> <span class="hud-combo" id="hud-combo" hidden>x2</span></div>
+        </div>
       </header>
 
       <!-- Góc trên phải -->
@@ -171,6 +187,22 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14M14.5 4.5L18 8l-3.500 3.500M20 16H6M9.500 12.500L6 16l3.500 3.500"/></svg>
         <span>ĐỔI SÚNG</span>
       </button>
+      <!-- Cut-in hợp lực khi vào Bàn 3 (trùm rồng) -->
+      <div id="boss-cutin" class="boss-cutin" aria-hidden="true" hidden>
+        <div class="cutin-strip cutin-strip-xanh">
+          <img src="./assets/anh-hung-xanh.webp" alt="" decoding="async">
+          <span class="cutin-energy"></span>
+        </div>
+        <div class="cutin-strip cutin-strip-do">
+          <img src="./assets/anh-hung-do.webp" alt="" decoding="async">
+          <span class="cutin-energy"></span>
+        </div>
+        <div class="cutin-banner">
+          <span class="cutin-flare"></span>
+          <strong class="cutin-title">HỢP LỰC KHAI HỎA!</strong>
+        </div>
+      </div>
+
       <button type="button" id="btn-fire" class="btn-fire" aria-label="Bắn"><span>BẮN</span></button>
     </section>
 
@@ -248,6 +280,36 @@
           <button type="button" id="btn-error-home" class="btn-ghost">MÀN HÌNH CHÍNH</button>
         </div>
       </div>
+    </section>
+    <!-- CẢNH MỞ ĐẦU (~2,8 GIÂY) -->
+    <section id="intro-overlay" class="intro-overlay" aria-label="Cảnh mở đầu" hidden>
+      <div class="intro-stage intro-stage-alert" aria-hidden="true">
+        <div class="intro-alert-frame"></div>
+        <img class="intro-dragon" src="./assets/rong-do.webp" alt="" decoding="async">
+        <div class="intro-alert-box">
+          <span class="intro-alert-kicker">BÁO ĐỘNG KHẨN CẤP</span>
+          <strong class="intro-alert-text">CẢNH BÁO: LONG THẦN CƠ KHÍ XÂM NHẬP!</strong>
+        </div>
+      </div>
+      <div class="intro-stage intro-stage-clash" aria-hidden="true">
+        <div class="intro-band intro-band-xanh">
+          <img src="./assets/anh-hung-xanh.webp" alt="" decoding="async">
+          <span class="intro-streak intro-streak-xanh"></span>
+        </div>
+        <div class="intro-band intro-band-do">
+          <img src="./assets/anh-hung-do.webp" alt="" decoding="async">
+          <span class="intro-streak intro-streak-do"></span>
+        </div>
+        <div class="intro-clash-flash"></div>
+      </div>
+      <div class="intro-stage intro-stage-visor" aria-hidden="true">
+        <div class="intro-visor-jaw intro-visor-top"></div>
+        <div class="intro-visor-jaw intro-visor-bot"></div>
+        <div class="intro-visor-frame"></div>
+        <div class="intro-scanline"></div>
+        <div class="intro-ready-tag">HỆ THỐNG GIÁP: SẴN SÀNG</div>
+      </div>
+      <div class="intro-skip-hint">Chạm để bỏ qua</div>
     </section>
   </div>
 
