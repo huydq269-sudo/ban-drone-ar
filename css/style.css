@@ -354,6 +354,13 @@ strong { font-variant-numeric: tabular-nums; }
 .threat-arrow svg { position: absolute; left: -12px; top: -16px; width: 24px; height: 31px; }
 .threat-arrow path { fill: rgba(255, 150, 50, 0.4); stroke: #ffa648; stroke-width: 2.4; stroke-linejoin: round; paint-order: stroke; }
 .threat-arrow span { position: absolute; left: -24px; top: 17px; width: 48px; text-align: center; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px #000, 0 0 3px #000; }
+/* Chi con mot muc tieu ma no o ngoai man hinh: mui ten to, nhip */
+.threat-arrow.is-cuoi svg { left: -21px; top: -27px; width: 42px; height: 54px; }
+.threat-arrow.is-cuoi span { left: -34px; top: 29px; width: 68px; font-size: 18px; }
+.threat-arrow.is-cuoi { color: #fff; }
+.threat-arrow.is-cuoi path { fill: #ff8a1f; stroke: #2a0e00; stroke-width: 2; }
+.threat-arrow.is-cuoi svg { filter: drop-shadow(0 0 5px rgba(255, 170, 60, 0.95)); }
+.threat-arrow.is-cuoi span { animation: low 0.7s ease-in-out infinite; }
 .threat-arrow.is-urgent { color: #ff6a68; animation: low 0.42s ease-in-out infinite; }
 .threat-arrow.is-urgent path { fill: rgba(255, 40, 46, 0.68); stroke: #ff3a40; }
 
@@ -990,7 +997,7 @@ strong { font-variant-numeric: tabular-nums; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .boss-warn, .ret-ngoai, .btn-start::after, .wave-banner, .is-slam #gl, .stat-block.is-low, .threat-arrow.is-urgent,
+  .boss-warn, .ret-ngoai, .btn-start::after, .wave-banner, .is-slam #gl, .stat-block.is-low, .threat-arrow.is-urgent, .threat-arrow.is-cuoi span,
   .hero-slash-core, .hero-slash-pulse, .intro-overlay.is-p1 .intro-alert-frame, .intro-overlay.is-p1 .intro-dragon,
   .intro-overlay.is-p1 .intro-alert-box, .intro-overlay.is-p2 .intro-band-xanh, .intro-overlay.is-p2 .intro-band-do,
   .intro-overlay.is-p2 .intro-clash-flash, .intro-overlay.is-p3 .intro-visor-top, .intro-overlay.is-p3 .intro-visor-bot,

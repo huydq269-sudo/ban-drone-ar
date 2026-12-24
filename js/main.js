@@ -421,9 +421,11 @@ function boot() {
       relative.set(drone.x, drone.y, drone.z).applyQuaternion(inverse);
       const depth = -relative.z;
       if (depth > 0 && Math.abs(relative.x) <= depth * horizontal && Math.abs(relative.y) <= depth * vertical) continue;
-      if (laQuai(drone.type) && !drone.charging && (Math.hypot(drone.x, drone.z) > 5 || ++quaiGan > 2)) continue; // ca bay chi bao hai con gan, do roi mat
-      const threat = threatPool[count] ?? (threatPool[count] = { angle: 0, urgent: false, dist: 0 });
-      threat.angle = Math.atan2(relative.x / horizontal, relative.y / vertical);
+      if (laQuai(drone.type) && !drone.charging && state.drones.length > 2 && (Math.hypot(drone.x, drone.z) > 5 || ++quaiGan > 2)) continue; // ca bay chi bao hai con gan, do roi mat
+      const threat = threatPool[count] ?? (threatPool[count] = { angle: 0, urgent: false, dist: 0, cuoi: false });
+      // Tinh theo goc phai xoay chu khong theo cho tren anh: muc tieu sau lung thi mui ten chi sang ngang, khong chi len troi hay xuong dat
+      threat.angle = Math.atan2(Math.atan2(relative.x, depth) / Math.atan(horizontal), Math.atan2(relative.y, Math.hypot(relative.x, depth)) / Math.atan(vertical));
+      threat.cuoi = state.drones.length === 1;
       threat.urgent = drone.charging > 0;
       threat.dist = relative.length();
       aimInfo.threats[count++] = threat;

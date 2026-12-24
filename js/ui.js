@@ -157,11 +157,12 @@ export function createUI() {
       dist: -1,
       active: false,
       urgent: false,
+      cuoi: false,
       x: -999,
       y: -999,
       deg: -999,
     });
-    mergedThreats.push({ angle: 0, urgent: false, dist: 0, sinSum: 0, cosSum: 0 });
+    mergedThreats.push({ angle: 0, urgent: false, cuoi: false, dist: 0, sinSum: 0, cosSum: 0 });
   }
 
   // Vien dan trong cot dan, tao theo suc chua bang dan
@@ -575,7 +576,6 @@ export function createUI() {
     const chim = d.type === 'daibang';
     if (d.stagger > 0) return 'TRÙM CHOÁNG! BẮN MẠNH VÀO LÕI';
     if (d.charging > 0) return d.don === 0 ? `${chim ? 'SẮP BỔ NHÀO' : 'SẮP VỒ'}! BẮN LÕI ĐỂ CHẶN` : `${chim ? 'SẮP BẮN LOẠT ĐẠN' : 'SẮP GẦM RA LỬA'}! BẮN LÕI ĐỂ CHẶN`;
-    if (d.z > -1.5) return 'NÓ VÒNG RA SAU! XOAY NGƯỜI BẮN THEO';
     return state.time < bossIntro ? 'BẮN LÕI SÁNG GIỮA NGỰC' : '';
   }
 
@@ -599,7 +599,7 @@ export function createUI() {
       if (bossHp) bossHp.textContent = `${Math.ceil(d.hp)} / ${d.maxHp}`;
       if (bossFill) bossFill.style.transform = `scaleX(${d.hp / d.maxHp})`;
     }
-    const warn = laTrum(d.type) ? nhacTrum(d, state) : d.charging > 0 ? 'SẮP PHUN LỬA! BẮN LÕI ĐỂ CHẶN' : d.stagger > 0 ? 'RỒNG CHOÁNG! BẮN MẠNH VÀO LÕI' : d.z > -4 ? 'RỒNG BAY QUA ĐẦU! XOAY NGƯỜI BẮN THEO' : state.time < bossIntro ? 'TRÙM CUỐI! BẮN LÕI SÁNG GIỮA NGỰC' : '';
+    const warn = laTrum(d.type) ? nhacTrum(d, state) : d.charging > 0 ? 'SẮP PHUN LỬA! BẮN LÕI ĐỂ CHẶN' : d.stagger > 0 ? 'RỒNG CHOÁNG! BẮN MẠNH VÀO LÕI' : d.z > -4 ? 'RỒNG BAY VÒNG QUANH! XOAY NGƯỜI BẮN THEO' : state.time < bossIntro ? 'TRÙM CUỐI! BẮN LÕI SÁNG GIỮA NGỰC' : '';
     if (warn !== bossWarnShown) {
       bossWarnShown = warn;
       if (bossWarn) {
@@ -725,6 +725,7 @@ export function createUI() {
           const m = mergedThreats[mCount++];
           m.angle = angle;
           m.urgent = urgent;
+          m.cuoi = Boolean(t.cuoi);
           m.dist = t.dist || 0;
           m.sinSum = Math.sin(angle);
           m.cosSum = Math.cos(angle);
@@ -788,6 +789,10 @@ export function createUI() {
           slot.urgent = m.urgent;
           slot.el.classList.toggle('is-urgent', m.urgent);
         }
+        if (slot.cuoi !== m.cuoi) {
+          slot.cuoi = m.cuoi;
+          slot.el.classList.toggle('is-cuoi', m.cuoi);
+        }
         if (slot.x !== px || slot.y !== py || slot.deg !== deg) {
           slot.x = px;
           slot.y = py;
@@ -802,8 +807,8 @@ export function createUI() {
         }
       } else if (slot.active) {
         slot.active = false;
-        slot.urgent = false;
-        slot.el.classList.remove('is-active', 'is-urgent');
+        slot.urgent = slot.cuoi = false;
+        slot.el.classList.remove('is-active', 'is-urgent', 'is-cuoi');
       }
     }
   }

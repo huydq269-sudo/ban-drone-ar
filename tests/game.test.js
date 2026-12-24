@@ -124,6 +124,40 @@ test('a simple aiming bot clears waves 1 and 2 with their winged bosses and meet
   assert.ok(maxChargers <= 2);
 });
 
+/** Cao hon tam mat bao nhieu do */
+const gocCao = (d) => Math.atan2(d.y, Math.hypot(d.x, d.z)) * 180 / Math.PI;
+const gocNgang = (d) => Math.abs(Math.atan2(d.x, -d.z)) * 180 / Math.PI;
+
+test('nothing flies high enough to strain the neck, and slow players never lose a target behind them', () => {
+  for (const wave of [1, 2]) for (let hat = 0; hat < 4; hat++) {
+    const nguon = seeded();
+    for (let i = 0; i < hat * 3; i++) nguon();
+    const game = createGame({ rng: nguon });
+    game.start({ wave });
+    for (let i = 0; i < 1400; i++) { // 70 giay khong ban phat nao
+      game.state.hp = 100;
+      game.step(0.05);
+      for (const d of game.state.drones) {
+        if (!d.charging && Math.hypot(d.x, d.z) > 3.5) assert.ok(gocCao(d) < 14, `ban ${wave} ${d.type} cao ${gocCao(d)} do`);
+        if (wave === 1 || !laQuai(d.type)) assert.ok(gocNgang(d) < 75, `ban ${wave} ${d.type} lech ${gocNgang(d)} do`);
+      }
+    }
+    // Con lai mot con: tu dat ve truoc mat
+    if (wave > 1) continue;
+    for (let i = 0; i < 4000 && game.state.kills < 16; i++) { // 3 drone va 14 quai, chua lai con cuoi
+      game.state.hp = 100;
+      game.state.ammo = game.state.magSize;
+      if (game.state.drones[0]) game.fire(aim(game.state.drones[0]));
+      game.step(0.05);
+    }
+    for (let i = 0; i < 100 && !game.state.drones.length; i++) game.step(0.05); // con cuoi con dang cho tha
+    const [cuoi] = game.state.drones;
+    let xa = 0;
+    for (let i = 0; i < 300; i++) { game.state.hp = 100; game.step(0.05); if (i > 100) xa = Math.max(xa, gocNgang(cuoi)); }
+    assert.ok(game.state.drones.length === 1 && xa < 50, `con cuoi ${cuoi.type} lech ${xa} do`);
+  }
+});
+
 function gapTrum(wave, hat = 0) {
   const nguon = seeded();
   for (let i = 0; i < hat; i++) nguon();
@@ -152,7 +186,8 @@ test('winged bosses arrive only after the wave is clean, fly smoothly and use bo
       game.state.hp = 100;
       game.step(0.05);
       const xa = Math.hypot(trum.x, trum.z);
-      assert.ok(trum.y > -0.6 && trum.y < 6, loai + ' cao ' + trum.y);
+      assert.ok(trum.y > -1.1 && trum.y < 2.7, loai + ' cao ' + trum.y);
+      if (i > 60) assert.ok(gocCao(trum) < 12, loai + ' bay cao ' + gocCao(trum) + ' do');
       assert.ok(xa > 1.9 && xa < 17.1, loai + ' xa ' + xa);
       if (last) assert.ok(Math.hypot(trum.x - last[0], trum.y - last[1], trum.z - last[2]) < 0.75, loai + ' nhay coc');
       last = [trum.x, trum.y, trum.z];
@@ -170,7 +205,7 @@ test('winged bosses arrive only after the wave is clean, fly smoothly and use bo
     assert.ok(mat.includes(TRUM[loai].lao) && mat.includes(TRUM[loai].phun), loai + ' mat mau ' + mat);
     assert.ok(gan < 2.5, loai + ' lao toi ' + gan);
     assert.ok(trai > 40 && phai > 40, loai + ' luon hai ben ' + trai + ' ' + phai);
-    assert.equal(sau > 10, TRUM[loai].vong, loai + ' vong sau lung ' + sau);
+    assert.equal(sau, 0, loai + ' vong sau lung ' + sau);
   }
 });
 
@@ -474,10 +509,10 @@ test('wave selection, restart and normal progression to the final wave', () => {
   assert.ok(d.x > 0.5);
 });
 
-test('dragon flies: wide weave, circles over the head both ways, breathes only from the front, sinks when stunned', () => {
+test('dragon flies: wide weave, circles around at shoulder height both ways, breathes only from the front, sinks when stunned', () => {
   const g = dragonGame();
   const { state } = g, d = state.drones[0], deg = 180 / Math.PI;
-  let left = 0, right = 0, low = 9, high = 0, near = 99, hover = 0, turn = 0, last = 0, breaths = 0, loops = [], sau = null, xaSau = 0;
+  let left = 0, right = 0, low = 9, high = 0, near = 99, hover = 0, dinh = 0, turn = 0, last = 0, breaths = 0, loops = [], sau = null, xaSau = 0;
   const bank = [0, 0];
   for (let i = 0; i < 90 * 60; i++) {
     state.hp = 100;
@@ -485,7 +520,7 @@ test('dragon flies: wide weave, circles over the head both ways, breathes only f
     if (i === 2400) d.phase = 3;
     g.step(1 / 60);
     const yaw = Math.atan2(d.x, -d.z), lech = Math.atan2(Math.sin(yaw - last), Math.cos(yaw - last));
-    near = Math.min(near, Math.hypot(d.x, d.y, d.z)); low = Math.min(low, d.y); high = Math.max(high, d.cui);
+    near = Math.min(near, Math.hypot(d.x, d.y, d.z)); low = Math.min(low, d.y); high = Math.max(high, d.cui); dinh = Math.max(dinh, gocCao(d));
     bank[0] = Math.min(bank[0], d.nghieng); bank[1] = Math.max(bank[1], d.nghieng);
     if (!breaths) { left = Math.min(left, yaw); right = Math.max(right, yaw); }
     if (i && Math.hypot(d.x, d.z) > 6) turn = Math.max(turn, Math.abs(lech) * 60);
@@ -497,8 +532,8 @@ test('dragon flies: wide weave, circles over the head both ways, breathes only f
     last = yaw;
   }
   assert.ok(right * deg > 40 && right * deg < 50, `luon toi ${right * deg} do`);
-  assert.ok(low > 0.9 && near > 4.5, `thap ${low}, gan ${near}`);
-  assert.ok(high * deg > 55 && high * deg < 75, `qua dau o goc ${high * deg} do`);
+  assert.ok(low > -0.35 && near > 4.5, `thap ${low}, gan ${near}`);
+  assert.ok(dinh < 16 && high * deg < 25, `bay cao ${dinh} do, cui ${high * deg} do`);
   assert.ok(loops.length >= 3 && loops.some(v => v.ben > 0) && loops.some(v => v.ben < 0), JSON.stringify(loops));
   assert.ok(loops.every(v => v.lau < 4.5) && xaSau > 5, `o sau lung ${JSON.stringify(loops)}, xa ${xaSau}`);
   assert.ok(breaths >= 6 && loops.length <= Math.ceil(breaths / 2), `${breaths} lan phun, ${loops.length} vong`);
@@ -583,7 +618,7 @@ test('8 weak damage does not stun, 9 in a single subsequent charge cancels breat
   g.fire(aim(point(d, 0, -0.9, 0)));
   assert.equal(d.stagger, 0);
   assert.ok(d.charging);
-  g.step(2.7 + 0.45 + 8.1); // phun xong bay tron mot vong qua dau (8 giay) roi moi lay da lan nua
+  g.step(2.7 + 0.45 + 9.1); // phun xong bay tron mot vong quanh nguoi choi (9 giay) roi moi lay da lan nua
   assert.ok(d.charging);
   assert.equal(g.drainEvents().filter(e => e.type === 'dragonBreath').length, 1);
   core(); core();
