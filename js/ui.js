@@ -777,7 +777,8 @@ export function createUI() {
         const px = Math.round(cx + dx * dist);
         let py = Math.round(cy + dy * dist);
         // Tranh cum nut goc duoi phai va bang so goc tren trai
-        if (px > viewW - (tall ? 262 : 250)) py = Math.min(py, viewH - (tall ? 282 : 236));
+        const nho = !tall && viewH <= 540; // man ngang dien thoai: cum nut da thu nho trong style.css
+        if (px > viewW - (tall ? 262 : nho ? 210 : 250)) py = Math.min(py, viewH - (tall ? 282 : nho ? 200 : 236));
         if (px < 200) py = Math.max(py, tall ? 168 : 136);
         const deg = Math.round((m.angle * 180) / Math.PI);
 

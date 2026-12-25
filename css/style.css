@@ -43,6 +43,7 @@ strong { font-variant-numeric: tabular-nums; }
 #cam { object-fit: cover; }
 #menu-bg { z-index: 1; }
 #gl { display: block; pointer-events: none; z-index: 2; }
+.mode-menu #gl { visibility: hidden; }
 #ui { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
 
 /* ---------- Nen cat cheo chon chien binh o man bat dau ---------- */
@@ -209,6 +210,14 @@ strong { font-variant-numeric: tabular-nums; }
   );
 }
 
+/* Rong trum bay o man chinh. Man doc: dau ben phai, tren duong cat cheo, ne mat, ngoi sao nguc va hai nhan ten. Man ngang: goc phai, canh cum nut */
+.menu-rong { position: absolute; z-index: 6; left: 53%; top: calc(47% - 30.7vw); width: 46%; aspect-ratio: 3 / 2; pointer-events: none; animation: rong-luon 3.4s ease-in-out infinite alternate; will-change: transform; }
+.menu-rong::before { content: ""; position: absolute; inset: -12% -8%; background: radial-gradient(closest-side, rgba(4, 8, 14, 0.62), rgba(255, 84, 24, 0.16) 62%, transparent); }
+.menu-rong img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rong-than { clip-path: polygon(33.46% 0.00%, 60.94% 0.00%, 60.94% 28.52%, 59.57% 34.18%, 57.29% 36.72%, 55.34% 37.99%, 53.71% 38.77%, 52.08% 40.04%, 52.08% 43.16%, 54.04% 42.77%, 55.47% 43.16%, 56.77% 44.34%, 57.81% 45.61%, 58.53% 46.97%, 58.85% 49.02%, 59.96% 50.98%, 60.81% 52.15%, 63.48% 52.44%, 69.01% 55.27%, 73.24% 55.47%, 78.12% 53.22%, 83.98% 50.59%, 84.96% 48.54%, 100.00% 48.05%, 100.00% 100.00%, 0.00% 100.00%, 0.00% 55.27%, 25.07% 55.27%, 33.20% 52.15%, 33.79% 50.98%, 34.24% 49.02%, 34.90% 47.07%, 35.94% 45.61%, 37.30% 44.34%, 38.87% 43.75%, 39.84% 44.14%, 40.49% 42.38%, 41.15% 40.23%, 39.06% 38.09%, 36.46% 35.16%, 33.46% 29.30%); }
+.rong-canh-trai { clip-path: polygon(0.00% 0.00%, 33.46% 0.00%, 33.46% 29.30%, 36.46% 35.16%, 39.06% 38.09%, 41.15% 40.23%, 40.49% 42.38%, 39.84% 44.14%, 38.87% 43.75%, 37.30% 44.34%, 35.94% 45.61%, 34.90% 47.07%, 34.24% 49.02%, 33.79% 50.98%, 33.20% 52.15%, 25.07% 55.27%, 0.00% 55.27%); transform-origin: 38.4% 42.6%; animation: rong-vo-trai 0.85s ease-in-out infinite alternate; will-change: transform; }
+.rong-canh-phai { clip-path: polygon(100.00% 0.00%, 60.94% 0.00%, 60.94% 28.52%, 59.57% 34.18%, 57.29% 36.72%, 55.34% 37.99%, 53.71% 38.77%, 52.08% 40.04%, 52.08% 43.16%, 54.04% 42.77%, 55.47% 43.16%, 56.77% 44.34%, 57.81% 45.61%, 58.53% 46.97%, 58.85% 49.02%, 59.96% 50.98%, 60.81% 52.15%, 63.48% 52.44%, 69.01% 55.27%, 73.24% 55.47%, 78.12% 53.22%, 83.98% 50.59%, 84.96% 48.54%, 100.00% 48.05%); transform-origin: 57.0% 41.6%; animation: rong-vo-phai 0.85s ease-in-out infinite alternate; will-change: transform; }
+
 /* ---------- Khung chung ---------- */
 .screen { position: absolute; inset: 0; pointer-events: auto; }
 .screen-hud { pointer-events: none; }
@@ -284,6 +293,7 @@ strong { font-variant-numeric: tabular-nums; }
   color: transparent;
   filter: drop-shadow(0 3px 10px rgba(0, 18, 32, 0.9)) drop-shadow(0 0 18px rgba(0, 240, 255, 0.45));
 }
+.game-title-doi { display: block; margin-bottom: 0.14em; font-size: 0.5em; letter-spacing: 0.3em; text-indent: 0.3em; }
 .menu-divider { width: 128px; height: 2px; background: linear-gradient(90deg, transparent, var(--cyan-strong), transparent); box-shadow: 0 0 12px rgba(0, 240, 255, 0.8); }
 .menu-guide { max-width: 320px; font-size: 16px; font-weight: 500; line-height: 1.5; color: rgba(230, 248, 255, 0.94); text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85); }
 .menu-iphone { margin: 2px 0 -28px; font-size: 14px; line-height: 1.45; color: rgba(230, 248, 255, 0.9); text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9); }
@@ -837,7 +847,7 @@ strong { font-variant-numeric: tabular-nums; }
 .boss-cutin.is-active .cutin-banner { animation: cutin-text 1.3s ease-out forwards; }
 
 /* ---------- Man doc thap (trinh duyet con hien thanh dia chi): thu gon cot nut de khong de len mat chien binh do ---------- */
-@media (orientation: portrait) and (max-height: 740px) {
+@media (orientation: portrait) and (max-height: 800px) {
   .screen-menu { padding-bottom: calc(var(--sb) + 16px); }
   .menu-bottom { gap: 8px; }
   .menu-bottom .menu-guide, .menu-bottom .menu-divider { display: none; }
@@ -846,7 +856,14 @@ strong { font-variant-numeric: tabular-nums; }
   .menu-bottom .game-title { font-size: clamp(30px, 9.6vw, 40px); }
 }
 
+/* May doc rat thap: ten game viet mot dong de chua mat Hoa Than */
+@media (orientation: portrait) and (max-height: 620px) {
+  .menu-bottom .game-title { font-size: 7.2vw; letter-spacing: 0.03em; }
+  .game-title-doi { display: inline; margin: 0; font-size: 1em; letter-spacing: inherit; text-indent: 0; }
+}
+
 /* ---------- Man hinh ngang ---------- */
+@media (orientation: landscape) and (max-height: 350px) { .menu-guide { display: none; } }
 @media (orientation: landscape) and (max-height: 540px) {
   .menu-iphone { display: none; }
   .hud-top-left { top: calc(var(--st) + 10px); left: calc(var(--sl) + 16px); gap: 7px; }
@@ -858,15 +875,21 @@ strong { font-variant-numeric: tabular-nums; }
   .hud-top-right { top: calc(var(--st) + 10px); }
   .icon-btn { width: 44px; height: 44px; }
   .reticle { width: 104px; height: 104px; margin: -52px 0 0 -52px; }
-  .ammo-column { bottom: calc(var(--sb) + 16px); }
+  /* Cum nut thu con khoang 78%, xep cung quanh nut BAN: NGAM nam duoi giua man, khe giua hai nut tu 10px */
+  .ammo-column { right: calc(var(--sr) + 8px); bottom: calc(var(--sb) + 12px); scale: 0.78; }
   .ammo-bullets { gap: 2px; }
   .ammo-bullets i { width: 24px; height: 4px; }
   .ammo-count { margin-bottom: 5px; }
-  .btn-fire { width: 116px; height: 116px; right: calc(var(--sr) + 58px); bottom: calc(var(--sb) + 16px); }
-  .arc-btn { width: 64px; height: 64px; }
-  .arc-btn-aim { right: calc(var(--sr) + 101px); bottom: calc(var(--sb) + 145px); }
-  .arc-btn-reload { right: calc(var(--sr) + 170px); bottom: calc(var(--sb) + 104px); }
-  .arc-btn-swap { right: calc(var(--sr) + 186px); bottom: calc(var(--sb) + 26px); }
+  .btn-fire { width: 90px; height: 90px; right: calc(var(--sr) + 50px); bottom: calc(var(--sb) + 12px); }
+  .btn-fire::after { inset: 7px; }
+  .btn-fire span { font-size: 21px; }
+  .arc-btn { width: 50px; height: 50px; gap: 1px; }
+  .arc-btn svg { width: 19px; height: 19px; }
+  .arc-btn span { font-size: 10px; }
+  .arc-btn-swap span { font-size: 8px; }
+  .arc-btn-aim { right: calc(var(--sr) + 77px); bottom: calc(var(--sb) + 114px); }
+  .arc-btn-reload { right: calc(var(--sr) + 135px); bottom: calc(var(--sb) + 83px); }
+  .arc-btn-swap { right: calc(var(--sr) + 151px); bottom: calc(var(--sb) + 19px); }
   .hud-banner-wrap { top: calc(var(--st) + 12px); gap: 6px; }
   .wave-banner { padding: 7px 34px 8px; }
   .boss-bar { top: calc(var(--st) + 10px); left: calc(var(--sl) + 190px); right: calc(var(--sr) + 130px); max-width: 420px; }
@@ -879,8 +902,9 @@ strong { font-variant-numeric: tabular-nums; }
   .menu-stage-spacer { display: none; }
   .menu-bottom { flex: 1; width: 48%; max-width: 400px; margin-left: auto; justify-content: center; align-items: flex-start; text-align: left; gap: 10px; }
   .menu-divider { background: linear-gradient(90deg, var(--cyan-strong), transparent); }
+  .game-title-doi { text-indent: 0; }
+  .menu-rong { left: auto; right: calc(var(--sr) + 10px); top: auto; bottom: 9%; width: clamp(76px, calc(48vw - 236px), 196px); }
   .game-title { font-size: 42px; }
-  .mode-menu #gl { visibility: hidden; }
   .hero-photo, .hero-half-do .hero-photo {
     left: -16%;
     transform-origin: 50% 30%;
@@ -911,6 +935,9 @@ strong { font-variant-numeric: tabular-nums; }
   .over-cell { padding: 6px 4px; }
 }
 
+@keyframes rong-luon { from { transform: translate3d(0, 5px, 0) rotate(-1.2deg); } to { transform: translate3d(-3px, -6px, 0) rotate(1.2deg); } }
+@keyframes rong-vo-trai { from { transform: rotate(-7deg) scaleX(0.96); } to { transform: rotate(9deg) scaleX(0.9); } }
+@keyframes rong-vo-phai { from { transform: rotate(7deg) scaleX(0.96); } to { transform: rotate(-9deg) scaleX(0.9); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes sheen { 55%, 100% { transform: translateX(120%); } }
 @keyframes low { 50% { opacity: 0.55; } }
@@ -1000,7 +1027,7 @@ strong { font-variant-numeric: tabular-nums; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .boss-warn, .btn-start::after, .wave-banner, .is-slam #gl, .stat-block.is-low, .threat-arrow.is-urgent, .threat-arrow.is-cuoi span,
+  .menu-rong, .menu-rong img, .boss-warn, .btn-start::after, .wave-banner, .is-slam #gl, .stat-block.is-low, .threat-arrow.is-urgent, .threat-arrow.is-cuoi span,
   .hero-slash-core, .hero-slash-pulse, .intro-overlay.is-p1 .intro-alert-frame, .intro-overlay.is-p1 .intro-dragon,
   .intro-overlay.is-p1 .intro-alert-box, .intro-overlay.is-p2 .intro-band-xanh, .intro-overlay.is-p2 .intro-band-do,
   .intro-overlay.is-p2 .intro-clash-flash, .intro-overlay.is-p3 .intro-visor-top, .intro-overlay.is-p3 .intro-visor-bot,

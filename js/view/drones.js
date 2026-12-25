@@ -1013,10 +1013,5 @@ export function createDroneManager(scene, kit) {
   }
 
   const acquire = (loai) => ({ type: LOAI[loai] ? loai : 'scout', pha: Math.random() * Math.PI * 2, goc: Math.random() * 6, lan: 0, chui: 0, hitJolt: 0, chargePulse: 0, xungNap: 0, syncStamp: 0 });
-  const trungBay = acquire('gunner');
-  /** Drone trung bay o man bat dau, toa do tinh theo camera */
-  function showcase(pos, euler, tiLe, dt, time) {
-    _than.compose(pos, _q.setFromEuler(euler), _s.setScalar(tiLe)).premultiply(cam.matrixWorld); xep(trungBay, _than, tiLe, dt, time, 0, 0);
-  }
-  return { beginFrame, updateEntry, commit, acquire, showcase };
+  return { beginFrame, updateEntry, commit, acquire };
 }

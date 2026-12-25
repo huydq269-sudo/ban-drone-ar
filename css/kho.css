@@ -64,7 +64,7 @@
   .kho-nhac { margin-top: 7px; font-size: 12px; }
 }
 @media (orientation: landscape) and (max-height: 540px) {
-  .kho-khung { right: calc(var(--sr) + 256px); top: calc(var(--st) + 46px); bottom: calc(var(--sb) + 8px); }
+  .kho-khung { right: calc(var(--sr) + 214px); top: calc(var(--st) + 46px); bottom: calc(var(--sb) + 8px); }
   .kho-nen { background: radial-gradient(ellipse 80% 120% at 34% 54%, rgba(4, 11, 19, 0.93) 0%, rgba(4, 11, 19, 0.82) 60%, rgba(4, 11, 19, 0.46) 100%); }
   .kho-sung { width: min(64%, 340px); }
   .kho-be { height: 32px; width: min(56%, 300px); }

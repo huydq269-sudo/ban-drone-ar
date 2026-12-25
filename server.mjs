@@ -51,4 +51,4 @@ const server = createServer(async (req, res) => {
     error(res, 404, 'Not found');
   }
 });
-server.listen(port, '127.0.0.1', () => console.log(`Bắn Drone AR: http://127.0.0.1:${server.address().port}`));
+server.listen(port, '127.0.0.1', () => console.log(`Biệt Đội Săn Rồng: http://127.0.0.1:${server.address().port}`));

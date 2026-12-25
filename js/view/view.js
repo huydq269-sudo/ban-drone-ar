@@ -71,13 +71,7 @@ export function createView(canvas) {
     }
   }
 
-  const gocCam = new THREE.Euler(), viTri = new THREE.Vector3(), gocXoay = new THREE.Euler(0, 0, 0, 'YXZ');
-  function trungBay(dt) {
-    const t = elapsed, doc = aspect < 1;
-    if (doc) viTri.set(0, 0.70, -5.3); else viTri.set(-1.12 * Math.min(1, aspect / 2.1), 0.04, -3.55);
-    viTri.y += Math.sin(t * 1.5) * 0.07; gocXoay.set(0.15 + Math.sin(t * 0.85) * 0.04, -0.24 + Math.sin(t * 0.52) * 0.42, Math.sin(t * 0.75) * 0.035);
-    dan.showcase(viTri, gocXoay, doc ? Math.min(1.25, 1.14 * aspect / 0.462) : 1.06, dt, t);
-  }
+  const gocCam = new THREE.Euler();
 
   function render(state, dtTho) {
     if (!sanSang) return;
@@ -88,7 +82,6 @@ export function createView(canvas) {
     camera.updateMatrixWorld(); gocCam.setFromQuaternion(camera.quaternion, 'YXZ'); scene.environmentRotation.y = gocCam.y; // anh phan chieu xoay theo nguoi choi, sung khong bi loa trang
 
     dan.beginFrame(camera); dau++; dsQuai.length = 0; let rong3 = null, trum3 = null;
-    if (menu) trungBay(dt);
     for (const d of (menu ? null : state.drones) ?? []) {
       if (!d || d.dead) continue;
       if (d.type === 'dragon') { rong3 = d; continue; }
