@@ -11,20 +11,22 @@ import { createDoiUI } from './ui-doi.js';
 const LOI = {
   khongThay: ['Không thấy phòng', 'Số phòng sai hoặc phòng đã đóng. Xem lại 4 số trên máy bạn kia.'],
   day: ['Phòng đã đủ người', 'Phòng này đang có hai người chơi rồi.'],
-  khongNoiDuoc: ['Hai máy chưa nối được', 'Cho cả hai máy vào chung một wifi rồi thử lại. Dùng 4G thường hay bị chặn.'],
+  khongNoiDuoc: ['Hai máy chưa nối được', 'Kiểm tra mạng của cả hai máy rồi thử lại. Vẫn không được thì cho hai máy vào chung một wifi.'],
   mangLoi: ['Không có mạng', 'Kiểm tra wifi hoặc 4G rồi thử lại.'],
   khongCamera: ['Chưa mở được camera', 'Chế độ So tài cần camera để nhận ra bạn kia. Cho phép dùng camera rồi thử lại.'],
   khongNhan: ['Chưa tải được bộ nhận người', 'Kiểm tra mạng rồi thử lại. Nếu vẫn vậy thì điện thoại này chưa chạy được chế độ So tài.'],
   banCu: ['Máy kia đang giữ bản cũ', 'Tải lại trang trên máy bạn kia rồi vào phòng lại.'],
 };
 
-export function createDoiMay({ docKyLuc, dau, coCamera, moThietBi, vaoTran, doiGame, dungLai, choiTiep, veNha, baoTin, manHinh, dotDau = 1 }) {
-  const ui = createDoiUI(); let phong = null, chu = false, tran = null, toiSan = false, xongSan = false, banSan = false, lanSan = 0, trongTran = false, hen = 0, henKieu = 0, ketCuoi = null, kieu = 'chung'; // kieu: 'chung' cung ban quai, 'dau' ban nhau
+const CHO_CAMERA = 9000; // khong bam cho phep thi van noi, luc do trong vao duong vong
+
+export function createDoiMay({ docKyLuc, dau, coCamera, moThietBi, xinCamera = async () => false, vaoTran, doiGame, dungLai, choiTiep, veNha, baoTin, manHinh, dotDau = 1 }) {
+  const ui = createDoiUI(); let phong = null, chu = false, tran = null, toiSan = false, xongSan = false, banSan = false, lanSan = 0, trongTran = false, hen = 0, henKieu = 0, ketCuoi = null, lanMo = 0, kieu = 'chung'; // kieu: 'chung' cung ban quai, 'dau' ban nhau
   // toiSan: da bam SAN SANG, may con dang mo camera va tai bo nhan nguoi. xongSan: may nay xong that, luc do moi duoc dem nguoc
   const link = (ma) => { const u = new URL(location.href); u.search = ''; u.hash = ''; u.pathname = u.pathname.replace(/index\.html$/, ''); u.searchParams.set('phong', ma); return u.href; };
   const gui = (m, nhanh) => phong?.gui(m, nhanh) ?? false;
 
-  function don() { clearTimeout(hen); clearTimeout(henKieu); dau.hud.dongKetQua(); const p = phong; phong = null; tran = null; toiSan = xongSan = banSan = trongTran = false; ketCuoi = null; if (p) { p.onTrangThai = p.onNhan = null; p.dong(); } ui.hud(null); ui.ketQua(false); }
+  function don() { lanMo++; clearTimeout(hen); clearTimeout(henKieu); dau.hud.dongKetQua(); const p = phong; phong = null; tran = null; toiSan = xongSan = banSan = trongTran = false; ketCuoi = null; if (p) { p.onTrangThai = p.onNhan = null; p.dong(); } ui.hud(null); ui.ketQua(false); }
   function moNen() { manHinh('phong'); document.body.classList.add('mode-menu'); }
   function loi(lyDo, thuLai) { const [tua, chuVan] = LOI[lyDo] ?? LOI.khongNoiDuoc; don(); veNha(); moNen(); ui.hien('loi', { tua, chu: chuVan, thuLai }); }
 
@@ -32,11 +34,13 @@ export function createDoiMay({ docKyLuc, dau, coCamera, moThietBi, vaoTran, doiG
   function taoTran(k) {
     clearTimeout(henKieu); kieu = k; const g = k === 'dau' ? createDau({ gui, chu, nham: dau.nham }) : chu ? createHostGame(createGame(), gui) : createGuestGame(gui);
     if (k === 'chung') g.state.best = docKyLuc(); else dau.chuanBi(); // tai san trong luc hai ban con dang dung vao cho
-    tran = g; toiSan = xongSan = false; ui.hien('sanSang', { chu, dau: k === 'dau' });
+    tran = g; toiSan = xongSan = false; ui.hien('sanSang', { chu, dau: k === 'dau', vong: phong?.duong === 'vong' });
   }
 
-  function mo(laChu, ma, k = 'chung') {
-    don(); chu = laChu; kieu = k; moNen(); ui.hien(laChu ? 'dangTao' : 'dangNoi', { ma });
+  /** Xin camera truoc khi noi: chua duoc phep thi trinh duyet giau dia chi that cua may, hai may lech wifi khong tim ra nhau */
+  async function mo(laChu, ma, k = 'chung') {
+    don(); chu = laChu; kieu = k; moNen(); ui.hien(laChu ? 'dangTao' : 'dangNoi', { ma }); const lan = lanMo, xin = xinCamera().catch(() => false);
+    if (!laChu) { await Promise.race([xin, new Promise((r) => setTimeout(r, CHO_CAMERA))]); if (lan !== lanMo) return; }
     const p = phong = moPhong({ chu: laChu, ma, moiGioi: window.__moiGioi });
     p.onNhan = nhan;
     p.onTrangThai = (ten, lyDo) => {

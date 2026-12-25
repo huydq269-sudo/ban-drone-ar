@@ -8,6 +8,8 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const svgNamespace = 'http://www.w3.org/2000/svg';
 // Che do hai may: chi js/net/phong.js duoc goi dung may chu ghep phong nay, ngoai ra khong noi nao khac.
 const matchmaker = { file: 'js/net/phong.js', address: 'wss://0.peerjs.com/peerjs?key=peerjs&version=1.5.4' };
+// Duong vong khi hai may khong nhin thay nhau: chi js/net/vong.js, tin da khoa.
+const relay = { file: 'js/net/vong.js', addresses: ['wss://broker.hivemq.com:8884/mqtt', 'wss://mqtt-dashboard.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'] };
 
 function sourceFiles(directory, extension) {
   return readdirSync(path.join(root, directory), { withFileTypes: true }).flatMap(entry => {
@@ -128,6 +130,7 @@ function checkNetworkAddresses(file, source) {
   for (const [match, protocolRelative] of source.matchAll(addresses)) {
     const address = protocolRelative ?? match;
     if (file === matchmaker.file && address.startsWith(matchmaker.address)) continue;
+    if (file === relay.file && relay.addresses.includes(address)) continue;
     assert.equal(address, svgNamespace, `${file}: external network address ${address}`);
   }
 }

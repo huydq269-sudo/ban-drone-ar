@@ -43,5 +43,5 @@ export function createCamera(video) {
     }
   }
 
-  return { start, stop };
+  return { start, stop, get song() { return stream?.getVideoTracks()[0]?.readyState === 'live'; } };
 }

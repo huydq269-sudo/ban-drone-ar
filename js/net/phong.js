@@ -1,15 +1,18 @@
 /**
  * Noi thang hai dien thoai voi nhau bang WebRTC.
  * May chu trung gian chi dung luc dau de hai may tim thay nhau qua ma phong; tran dau di thang giua hai may, khong co hinh anh hay tieng nao duoc gui.
+ * Qua HAN_THANG ma chua noi thang duoc (khac wifi, 4G) thi di duong vong, xem vong.js. phong.duong: 'thang' | 'vong'.
  *
  * moPhong({ chu, ma, moiGioi }) -> { ma, tre, noi, gui(tin, nhanh), dong(), onNhan(tin), onTrangThai(ten, lyDo) }
  *   chu = true: tao phong. ten: 'cho' | 'dangNoi' | 'noi' | 'mat' | 'het'
  *   lyDo khi 'het': 'khongThay' | 'day' | 'khongNoiDuoc' | 'mangLoi' | 'banRoi' | 'tuDong'
  */
-const TIEN_TO = 'bdar8m-'; // doi so khi them sung hay doi tin: may con ban cu khong vao nham phong ban moi
+import { moVong as moVongThat, moiVong } from './vong.js';
+
+const TIEN_TO = 'bdar9m-'; // doi so khi them sung hay doi tin: may con ban cu khong vao nham phong ban moi
 const MAY_CHU = 'wss://0.peerjs.com/peerjs?key=peerjs&version=1.5.4';
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
-const HAN_MOI_GIOI = 15000, HAN_NOI = 20000, HAN_IM = 5000, HAN_NOI_LAI = 25000;
+const HAN_MOI_GIOI = 15000, HAN_NOI = 25000, HAN_THANG = 2500, HAN_IM = 5000, HAN_NOI_LAI = 25000;
 
 const ngauNhien = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => (b % 36).toString(36)).join('');
 export const maMoi = () => String(1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000);
@@ -38,53 +41,67 @@ export function moiGioiPeer(id, nhan, the = ngauNhien(12)) {
   });
 }
 
-export function moPhong({ chu, ma, moiGioi = moiGioiPeer }) {
+export function moPhong({ chu, ma, moiGioi = moiGioiPeer, moVong = moVongThat }) {
   let cua = null, pc = null, chac = null, nhanh = null, doiTac = null, choIce = [], coMoTa = false, xong = false, tungNoi = false;
+  let vong = null, moi = null, hanThang = 0; // duong vong
   let hanNoi = 0, nhip = 0, nghe = 0, luot = '', matLuc = 0; // luot: ten cua lan goi dang dung, tin cua lan goi cu thi bo
   const the = ngauNhien(12); let dangMoLai = false;
-  const phong = { ma, tre: 0, noi: false, onNhan: null, onTrangThai: null, gui, dong: () => ket('tuDong') };
+  const phong = { ma, tre: 0, noi: false, duong: 'thang', onNhan: null, onTrangThai: null, gui, dong: () => ket('tuDong') };
   const bao = (ten, lyDo) => phong.onTrangThai?.(ten, lyDo);
 
   function ket(lyDo) {
     if (xong) return; if (lyDo === 'tuDong') gui({ t: '_roi' });
-    xong = true; phong.noi = false; clearTimeout(hanNoi); clearInterval(nhip);
-    const p = pc, c = cua; setTimeout(() => { p?.close(); c?.dong(); }, 150); bao('het', lyDo);
+    xong = true; phong.noi = false; clearTimeout(hanNoi); clearTimeout(hanThang); clearInterval(nhip);
+    const p = pc, c = cua, v = vong; setTimeout(() => { p?.close(); c?.dong(); v?.dong(); }, 150); bao('het', lyDo);
   }
   function gui(tin, voi = false) {
+    if (vong?.mo) return vong.gui(tin, voi);
     const k = voi ? nhanh : chac; if (k?.readyState !== 'open') return false;
     if (voi && k.bufferedAmount > 60000) return false; // mang dang nghen: bo khung cu, khong don ung
     try { k.send(JSON.stringify(tin)); return true; } catch { return false; }
   }
-  function nhanTin(e) {
-    nghe = performance.now(); let m; try { m = JSON.parse(e.data); } catch { return; }
+  function nhanTin(e) { let m; try { m = JSON.parse(e.data); } catch { return; } docTin(m); }
+  function docTin(m) {
+    nghe = performance.now();
     if (m.t === '_p') gui({ t: '_q', s: m.s });
     else if (m.t === '_q') { const v = performance.now() - m.s; phong.tre = phong.tre ? phong.tre * 0.7 + v * 0.3 : v; }
     else if (m.t === '_roi') ket('banRoi');
     else phong.onNhan?.(m);
   }
+  function boVong() { clearTimeout(hanThang); vong?.dong(); vong = null; }
+  /** Noi thang chua duoc thi mo duong vong. Hai duong chay dua, may vao phong la ben chot */
+  function diVong() {
+    clearTimeout(hanThang); if (xong || phong.noi || vong || !moi) return; const l = luot;
+    vong = moVong({ chu, moi, onTin: docTin,
+      duocMo: () => !xong && l === luot && (chu || !phong.noi),
+      onMo: () => { const p = pc; pc = null; p?.close(); if (phong.noi) { phong.noi = false; bao('mat'); } daNoi('vong'); },
+      onDong: () => { if (l === luot) { vong = null; mat(); } } });
+  }
+  function daNoi(duong) { clearTimeout(hanNoi); clearTimeout(hanThang); nghe = performance.now(); matLuc = 0; phong.duong = duong; phong.tre = 0; phong.noi = tungNoi = true; bao('noi'); }
   function dungNoi() {
-    pc?.close(); choIce = []; coMoTa = false; const l = luot, p = pc = new RTCPeerConnection({ iceServers: ICE });
+    boVong(); pc?.close(); choIce = []; coMoTa = false; const l = luot, p = pc = new RTCPeerConnection({ iceServers: ICE });
     chac = p.createDataChannel('chac', { negotiated: true, id: 0, ordered: true });
     nhanh = p.createDataChannel('nhanh', { negotiated: true, id: 1, ordered: false, maxRetransmits: 0 });
     chac.onmessage = nhanh.onmessage = nhanTin;
     p.onicecandidate = (e) => { if (e.candidate && pc === p) cua?.gui(doiTac, 'CANDIDATE', { candidate: e.candidate.toJSON(), type: 'data', connectionId: l }); };
-    p.onconnectionstatechange = () => { if (pc === p && p.connectionState === 'failed') mat(); };
-    chac.onopen = () => { if (pc !== p || xong) return; clearTimeout(hanNoi); nghe = performance.now(); matLuc = 0; phong.noi = tungNoi = true; bao('noi'); };
+    p.onconnectionstatechange = () => { if (pc === p && p.connectionState === 'failed') { if (phong.noi) mat(); else diVong(); } };
+    chac.onopen = () => { if (pc !== p || xong) return; boVong(); daNoi('thang'); };
     chac.onclose = () => { if (pc === p) mat(); };
+    hanThang = setTimeout(diVong, phong.duong === 'vong' ? 500 : HAN_THANG); // lan truoc da phai di vong thi khong cho lau nua
     return p;
   }
   function mat() {
-    if (xong || !phong.noi) return; phong.noi = false; matLuc = performance.now(); bao('mat'); if (!chu) goiLai();
+    if (xong || !phong.noi) return; phong.noi = false; matLuc = performance.now(); boVong(); bao('mat'); if (!chu) goiLai();
   }
   async function goi() { // may vao phong luon la ben goi truoc
-    luot = 'dc_' + ngauNhien(12); const p = dungNoi(), l = luot; await p.setLocalDescription(await p.createOffer());
-    if (pc === p) cua.gui(TIEN_TO + ma, 'OFFER', { sdp: { type: 'offer', sdp: p.localDescription.sdp }, type: 'data', connectionId: l, label: 'tran', reliable: true, serialization: 'json' });
+    luot = 'dc_' + ngauNhien(12); moi = moiVong(); const p = dungNoi(), l = luot; await p.setLocalDescription(await p.createOffer());
+    if (pc === p) cua.gui(TIEN_TO + ma, 'OFFER', { sdp: { type: 'offer', sdp: p.localDescription.sdp }, type: 'data', connectionId: l, label: 'tran', reliable: true, serialization: 'json', metadata: { vong: moi } });
   }
   async function goiLai() {
     while (!xong && !phong.noi) {
       if (performance.now() - matLuc > HAN_NOI_LAI) return ket('khongNoiDuoc');
       try { if (!cua?.song) { cua?.dong(); cua = await moiGioi(TIEN_TO + 'k' + ngauNhien(10), nhanMoiGioi); } await goi(); } catch { /* mang chua co lai, thu tiep */ }
-      for (let i = 0; i < 70 && !phong.noi && !xong; i++) await new Promise((k) => setTimeout(k, 100));
+      for (let i = 0; i < 90 && !phong.noi && !xong; i++) await new Promise((k) => setTimeout(k, 100));
     }
   }
   async function nhanMoiGioi(tu, loai, d) {
@@ -92,14 +109,14 @@ export function moPhong({ chu, ma, moiGioi = moiGioiPeer }) {
     try {
       if (loai === 'OFFER' && chu) {
         if (phong.noi && tu !== doiTac && performance.now() - nghe < HAN_IM) { cua.gui(tu, 'ANSWER', { sdp: { type: 'answer', sdp: 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n' }, type: 'data', connectionId: 'day_' + d.connectionId }); return; }
-        const vuaMat = phong.noi; phong.noi = false; doiTac = tu; luot = d.connectionId; if (vuaMat) bao('mat'); else if (!tungNoi) bao('dangNoi');
+        const vuaMat = phong.noi; phong.noi = false; doiTac = tu; luot = d.connectionId; moi = d.metadata?.vong ?? null; if (vuaMat) bao('mat'); else if (!tungNoi) bao('dangNoi');
         const p = dungNoi(); await p.setRemoteDescription({ type: 'offer', sdp: d.sdp.sdp }); await p.setLocalDescription(await p.createAnswer());
         if (pc !== p) return; cua.gui(tu, 'ANSWER', { sdp: { type: 'answer', sdp: p.localDescription.sdp }, type: 'data', connectionId: luot }); await xaIce(p);
       } else if (loai === 'ANSWER' && !chu && !phong.noi && d.connectionId === 'day_' + luot) ket('day');
       else if (loai === 'ANSWER' && !chu && d.connectionId === luot) {
-        const p = pc; await p.setRemoteDescription({ type: 'answer', sdp: d.sdp.sdp }); await xaIce(p);
+        const p = pc; if (!p) return; await p.setRemoteDescription({ type: 'answer', sdp: d.sdp.sdp }); await xaIce(p);
       } else if (loai === 'CANDIDATE' && d.connectionId === luot) {
-        if (coMoTa) await pc.addIceCandidate(d.candidate); else choIce.push(d.candidate);
+        if (!pc) return; if (coMoTa) await pc.addIceCandidate(d.candidate); else choIce.push(d.candidate);
       } else if (loai === 'EXPIRE' && !chu && !tungNoi) ket('khongThay');
     } catch (e) { console.warn('noi may', e); }
   }

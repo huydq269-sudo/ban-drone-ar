@@ -234,7 +234,7 @@ function boot() {
     manHinh.vao();
     audio.unlock();
     ui.showScreen('loading', manHinh.doc() ? { message: 'Xoay ngang điện thoại nhé. Đang mở camera và cảm biến xoay...' } : undefined);
-    const results = await Promise.all([permission, cameraOrSkip(cameraAvailable || cameraFeed.start()), view.ready]);
+    const results = await Promise.all([permission, cameraOrSkip((cameraAvailable && cameraFeed.song) || cameraFeed.start()), view.ready]);
     cameraAvailable = results[1];
     manHinh.xong();
   }
@@ -349,6 +349,7 @@ function boot() {
     dotDau: startWave,
     docKyLuc: () => readBest(BEST_DOI),
     moThietBi: openDevices,
+    xinCamera: async () => { cameraAvailable = (cameraAvailable && cameraFeed.song) || await cameraFeed.start(); return cameraAvailable; },
     vaoTran: enterMatch,
     doiGame,
     dungLai: (remote) => { if (remote) pause(true); else { stopControls(); toast.style.display = 'none'; dau.hud.dongKetQua(); } },
