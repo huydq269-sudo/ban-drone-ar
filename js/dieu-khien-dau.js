@@ -11,6 +11,7 @@ export function createDieuKhienDau({ view, audio, ui, video, rung }) {
   const nham = {
     trung: (h, noi) => khungNguoi.trung(sangHinh(h), noi), xa: khungNguoi.xa,
     diem(ra = {}) { return khungNguoi.diem(a) && xoay(qMay, xoay(mat.qHinh, a, true, b), false, ra); },
+    hoc: khungNguoi.hoc, khoa: () => khungNguoi.khoa,
     get thay() { return khungNguoi.thay; },
   };
   const phat = (ev, coHinh = true) => { if (coHinh) view.handleEvent(ev); audio.handleEvent(ev, 0); };

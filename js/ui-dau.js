@@ -40,11 +40,14 @@ export function createDauHUD() {
     }
     ghi('trung', Boolean(dich.trung), (v) => khungNguoi.classList.toggle('is-trung', v));
     ghi('mau', Math.round(state.doiThu.hp), (v) => { theMau.style.transform = `scaleX(${Math.max(0, v) / state.doiThu.maxHp})`; });
+    if (state.buoc === 'cho' && state.hiep === 1) { // dau tran: nho ao quan ban kia de nguoi khac di ngang khong bi tinh
+      const xong = state.khoa >= 1; ghi('khoa', xong ? 'xong' : Math.round(state.khoa * 10) * 10, (v) => { if (v === 'xong') { hienChu('ĐÃ NHỚ BẠN KIA', 'Chờ bạn ấy nhớ bạn'); } else hienChu('NHÌN BẠN KIA', v > 0 ? `Đang nhớ áo quần ${v}%` : 'Giữ tâm vào người bạn ấy'); });
+    }
     if (state.buoc === 'cho' && state.hiep > 1) ghi('dem', Math.ceil(state.con), (v) => { if (v > 0) hienChu(`HIỆP ${state.hiep}`, String(v), 0, 'is-dem'); });
-    lau = state.buoc === 'danh' && !dich.thay ? lau + dt : 0; ghi('nhac', lau > 2.5, (v) => { nhac.hidden = !v; });
+    lau = state.buoc === 'danh' && !dich.thay ? lau + dt : 0; ghi('nhac', state.buoc === 'danh' && dich.la && !dich.thay ? 'Người này không chơi, tìm bạn kia' : lau > 2.5 ? 'Chưa thấy bạn kia, chĩa máy vào bạn ấy' : '', (v) => { nhac.hidden = !v; if (v) nhac.textContent = v; });
   }
   function suKien(ev) {
-    if (ev.type === 'hiep') { nho.dem = undefined; hienChu(`HIỆP ${ev.so}`, ev.so === 1 ? 'Ai hạ trước được 1 điểm' : ''); }
+    if (ev.type === 'hiep') { nho.dem = nho.khoa = undefined; if (ev.so > 1) hienChu(`HIỆP ${ev.so}`); }
     else if (ev.type === 'danh') hienChu('BẮN!', '', 0.7, 'is-ban');
     else if (ev.type === 'haGuc') hienChu(ev.toi ? 'HẠ GỤC!' : 'BẠN BỊ HẠ', ev.toi ? 'Bạn được 1 điểm' : 'Bạn kia được 1 điểm', 2.6, ev.toi ? 'is-thang' : 'is-thua');
   }

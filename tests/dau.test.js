@@ -1,6 +1,6 @@
 // Hai nguoi ban nhau: luat, dong bo qua mang gia, va phep ngam theo khung nguoi
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { createDau, CAN_THANG, GIAP } from '../js/core/dau.js'; import { createNham, xoay, CO } from '../js/core/nham-nguoi.js'; import { SUNG } from '../js/core/game.js';
+import { createDau, CAN_THANG, GIAP } from '../js/core/dau.js'; import { createNham, xoay, CO } from '../js/core/nham-nguoi.js'; import { CO_AO, doAo, giong } from '../js/core/nhan-ao.js'; import { SUNG } from '../js/core/game.js';
 const TOI = { x: 0, y: 0, z: -1 }, LECH = { x: 0.5, y: 0, z: -0.866 }, dt = 1 / 60;
 const nhamGia = (thay = () => true) => ({ trung: (h, noi = 0) => thay() && Math.abs(h.x) < 0.12 + noi * 0.24, xa: () => 3, diem: (o = {}) => (thay() ? Object.assign(o, { x: 0, y: 0, z: -3 }) : false) });
 /** ngam*: ham (giay) -> huong ban, hoac null la khong ban */
@@ -77,4 +77,38 @@ test('may soi cham (0,9 giay mot luot) van giu duoc khung, nguoi di khoi thi khu
   // Hai luot lien khong thay ai: tat ngay, khong doi het han dai
   const c = luc; cham.n.nhan(nguoi, Q0, 1, c, 900); luc = c + 900; assert.equal(cham.n.trung(truoc), true);
   cham.n.nhan([], Q0, 1, luc, 900); assert.equal(cham.n.trung(truoc), true); cham.n.nhan([], Q0, 1, luc, 900); assert.equal(cham.n.trung(truoc), false);
+});
+
+// ---- Nho dung ban choi, nguoi ngoai khong bi tinh ----
+/** Anh gia: nen xam, mot o ao, mot o quan. mau: [r, g, b] */
+function anhAo(ao, quan, sang = 1) {
+  const C = CO_AO, px = new Uint8ClampedArray(C * C * 4); let hat = 7; const nhieu = () => ((hat = (hat * 16807) % 2147483647) / 2147483647 - 0.5) * 22;
+  for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) { const trong = i > C * 0.38 && i < C * 0.62 && j > C * 0.1 && j < C * 0.95, m = !trong ? [150, 146, 138] : j < C * 0.24 ? [196, 150, 122] : j < C * 0.54 ? ao : quan; for (let k = 0; k < 3; k++) px[(j * C + i) * 4 + k] = m[k] * sang + nhieu(); }
+  return doAo(px, C, [0.36, 0.08, 0.28, 0.88]);
+}
+const BE = anhAo([44, 150, 84], [46, 56, 84]), BO = anhAo([228, 226, 220], [66, 92, 138]), ANH = anhAo([232, 186, 44], [40, 40, 46]);
+const o = (ao, x = 130) => [0.9, x, 40, 60, 220, ao];
+const hocXong = (n, dat, ao = BE) => { let t = dat.t; for (let i = 0; i < 15 && n.khoa < 1; i++) { dat.t = t = t + 120; n.nhan([o(ao)], Q0, HE, t, 120); } return n.khoa; };
+test('bang mau ao quan: cung nguoi toi sang van giong, khac ao thi khac', () => {
+  for (const s of [0.75, 1.2]) assert.ok(giong(BE, anhAo([44, 150, 84], [46, 56, 84], s)) > 0.8, `sang ${s}: ${giong(BE, anhAo([44, 150, 84], [46, 56, 84], s))}`);
+  for (const [a, b] of [[BE, BO], [BE, ANH], [BO, ANH]]) assert.ok(giong(a, b) < 0.6, `${giong(a, b)}`);
+});
+test('so tai: hoc xong ban choi thi ban vao nguoi khac khong trung', () => {
+  const dat = { t: 0 }, n = createNham({ gio: () => dat.t }); assert.equal(n.khoa, 0); assert.equal(hocXong(n, dat), 1); assert.ok(n.trung(TOI));
+  dat.t += 2000; n.nhan([o(BO)], Q0, HE, dat.t, 120); assert.equal(n.trung(TOI), false, 'bo dung giua tam van khong tinh'); const d = n.dich(Q0, TAN, 851, 393); assert.equal(d.thay, false); assert.equal(d.la, true);
+  dat.t += 120; n.nhan([o(BE)], Q0, HE, dat.t, 120); assert.ok(n.trung(TOI), 'ban choi quay lai thi trung ngay');
+  // Ca hai cung trong hinh, tam dang o tren nguoi bo: van bam ban choi
+  dat.t += 120; n.nhan([o(BO), o(BE, 230)], Q0, HE, dat.t, 120); dat.t += 120; n.nhan([o(BO), o(BE, 230)], Q0, HE, dat.t, 120); assert.equal(n.trung(TOI), false); assert.ok(n.dich(Q0, TAN, 851, 393).thay);
+  // Doi chung: chua hoc ai thi nguoi nao cung tinh, dung loi Huy bao
+  const cu = createNham({ gio: () => dat.t }); cu.nhan([[0.9, 130, 40, 60, 220]], Q0, HE, dat.t, 120); assert.ok(cu.trung(TOI));
+});
+test('dang hoc ma nguoi khac chen vao thi hoc lai tu dau; may khong do duoc mau thi khong bat cho', () => {
+  const dat = { t: 0 }, n = createNham({ gio: () => dat.t }); for (const a of [BO, BO, BO, BO, BE]) { dat.t += 120; n.nhan([o(a)], Q0, HE, dat.t, 120); } assert.ok(n.khoa < 0.4, `${n.khoa}`); assert.equal(hocXong(n, dat), 1);
+  dat.t += 2000; n.nhan([o(BO)], Q0, HE, dat.t, 120); assert.equal(n.trung(TOI), false); n.reset(); assert.equal(n.khoa, 0);
+  const m = createNham({ gio: () => dat.t }); for (let i = 0; i < 3; i++) m.nhan([[0.9, 130, 40, 60, 220]], Q0, HE, dat.t += 120, 120); assert.equal(m.khoa, 1);
+});
+test('hiep 1 cho ca hai may nho xong moi danh, mot may mai khong nho duoc thi qua han van danh', () => {
+  const chay = (khoaA, khoaB) => { let t = 0; const oA = [], oB = [], nh = (k) => ({ ...nhamGia(), khoa: () => (t >= k ? 1 : 0.5), hoc() {} }), a = createDau({ gui: (m) => oB.push(m), chu: true, nham: nh(khoaA) }), b = createDau({ gui: (m) => oA.push(m), chu: false, nham: nh(khoaB) });
+    a.start(); for (; t < 60 && a.state.buoc !== 'danh'; t += dt) { for (const m of oB.splice(0)) if (m.t === 'batDau') b.start(); else b.nhan(m); for (const m of oA.splice(0)) a.nhan(m); a.step(dt); b.step(dt); } return t; };
+  assert.ok(Math.abs(chay(0, 0) - 1.2) < 0.2); assert.ok(chay(4, 0) > 4.9 && chay(4, 0) < 5.6); assert.ok(chay(0, 6) > 6.9 && chay(0, 6) < 8.4, `${chay(0, 6)}`); assert.ok(chay(0, 999) > 25 && chay(0, 999) < 28);
 });

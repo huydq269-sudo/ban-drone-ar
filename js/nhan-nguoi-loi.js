@@ -2,6 +2,7 @@
  * Loi bo nhan nguoi (MediaPipe ObjectDetector + EfficientDet-Lite0), chay duoc ca trong luong phu lan luong chinh.
  * Hinh chi nam trong may. Thu vien co goi thong ke rieng ve Google moi phut: chan het moi dia chi ngoai trang nay.
  */
+import { CO_AO, doAo } from './core/nhan-ao.js';
 const NHA = '../vendor/mediapipe/';
 
 /** Thu vien in tin thuong qua console.error, bo di cho khoi lan voi loi that */
@@ -15,7 +16,7 @@ export function chanMangNgoai(noi = globalThis) {
   };
 }
 
-/** wasm, mau: ArrayBuffer. Tra ve soi(anh) -> [[diem, x, y, rong, cao], ...] theo diem anh */
+/** wasm, mau: ArrayBuffer. Tra ve soi(anh) -> [[diem, x, y, rong, cao, ao], ...] theo diem anh; ao: bang mau ao quan */
 export async function moMay(wasm, mau) {
   chanMangNgoai(); boTinThuong();
   const { ObjectDetector } = await import(NHA + 'vision_bundle.mjs');
@@ -25,5 +26,11 @@ export async function moMay(wasm, mau) {
     baseOptions: { modelAssetBuffer: new Uint8Array(mau), delegate: 'CPU' }, runningMode: 'IMAGE', scoreThreshold: 0.2, maxResults: 5, categoryAllowlist: ['person'],
   });
   URL.revokeObjectURL(duong);
-  return (anh) => may.detect(anh).detections.map(({ categories: [c], boundingBox: b }) => [c.score, b.originX, b.originY, b.width, b.height]);
+  let but = null; // anh nho de do mau. May khong co cho ve trong luong phu thi bo qua, ai cung nhan nhu truoc
+  try { const o = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(CO_AO, CO_AO) : Object.assign(document.createElement('canvas'), { width: CO_AO, height: CO_AO }); but = o.getContext('2d', { willReadFrequently: true }); } catch { /* khong do mau */ }
+  return (anh) => {
+    const ds = may.detect(anh).detections.map(({ categories: [c], boundingBox: b }) => [c.score, b.originX, b.originY, b.width, b.height]); if (!ds.length || !but || anh instanceof ImageData) return ds;
+    try { but.drawImage(anh, 0, 0, CO_AO, CO_AO); const { data } = but.getImageData(0, 0, CO_AO, CO_AO); for (const d of ds) d.push(doAo(data, CO_AO, [d[1] / anh.width, d[2] / anh.height, d[3] / anh.width, d[4] / anh.height])); } catch { but = null; }
+    return ds;
+  };
 }
