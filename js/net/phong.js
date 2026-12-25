@@ -6,7 +6,7 @@
  *   chu = true: tao phong. ten: 'cho' | 'dangNoi' | 'noi' | 'mat' | 'het'
  *   lyDo khi 'het': 'khongThay' | 'day' | 'khongNoiDuoc' | 'mangLoi' | 'banRoi' | 'tuDong'
  */
-const TIEN_TO = 'bdar6m-'; // doi so khi them sung hay doi tin: may con ban cu khong vao nham phong ban moi
+const TIEN_TO = 'bdar7m-'; // doi so khi them sung hay doi tin: may con ban cu khong vao nham phong ban moi
 const MAY_CHU = 'wss://0.peerjs.com/peerjs?key=peerjs&version=1.5.4';
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 const HAN_MOI_GIOI = 15000, HAN_NOI = 20000, HAN_IM = 5000, HAN_NOI_LAI = 25000;

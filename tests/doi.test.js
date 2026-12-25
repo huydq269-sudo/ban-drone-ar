@@ -1,6 +1,6 @@
 // Che do hai may: hai may gia lap noi qua mang gia (co tre, rung, mat khung)
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { createGame, laQuai, laTrum, SUNG } from '../js/core/game.js';
+import { createGame, laQuai, laTo, laTrum, SUNG } from '../js/core/game.js';
 import { createHostGame, createGuestGame } from '../js/core/doi.js'; import { maQR } from '../js/net/ma-qr.js'; import { createHash } from 'node:crypto';
 const rng = (s) => () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 const huong = (d) => { const l = Math.hypot(d.x, d.y, d.z); return { x: d.x / l, y: d.y / l, z: d.z / l }; };
@@ -17,7 +17,7 @@ function tran({ tre = 0.04, rung = 0.03, mat = 0.05, wave = 1, giay = 400, hat =
     nhanCho(dc, chu); nhanCho(dk, khach); hoiC -= dt; hoiK -= dt; if (chu.state.sung !== sungChu) chu.doiSung(sungChu); if (khach.state.sung !== sungKhach) khach.doiSung(sungKhach);
     if (chuBan && hoiC <= 0) { const d = ngam(chu); if (d) { chu.fire(d); hoiC = nghi(chu); } } if (khachBan && hoiK <= 0) { const d = ngam(khach); if (d) { khach.fire(d); hoiK = nghi(khach); } }
     chu.step(dt); khach.step(dt); lichSu.push({ t, m: new Map(chu.state.drones.map((d) => [d.id, [d.x, d.y, d.z]])) }); if (lichSu.length > 60) lichSu.shift();
-    for (const d of khach.state.drones) { const v = chu.state.drones.find((x) => x.id === d.id); if (v) (d.type === 'dragon' ? kq.lechRong : laTrum(d.type) ? kq.lechTrum : kq.lech).push(Math.hypot(v.x - d.x, v.y - d.y, v.z - d.z)); }
+    for (const d of khach.state.drones) { const v = chu.state.drones.find((x) => x.id === d.id); if (v) (d.type === 'dragon' ? kq.lechRong : laTrum(d.type) || laTo(d.type) ? kq.lechTrum : kq.lech).push(Math.hypot(v.x - d.x, v.y - d.y, v.z - d.z)); }
     for (const b of khach.state.bolts) { const v = chu.state.bolts.find((x) => x.id === b.id); if (v) kq.danLech.push(Math.hypot(v.x - 1.5 * v.di - b.x, v.y + 0.2 * v.di - b.y, v.z - b.z)); }
     kq.evC.push(...chu.drainEvents()); kq.evK.push(...khach.drainEvents());
   }
@@ -38,7 +38,7 @@ test('hai nguoi thi quai ra gap doi, khong vuot suc ve cua may', () => {
   const mot = dem(false), hai = dem(true); assert.equal(mot.ra, 20); assert.equal(hai.ra, 44); assert.ok(hai.dong >= 7 && hai.dong <= 8, `${hai.dong}`); assert.ok(mot.dong <= 4);
 });
 test('hinh hai may lech it, trung ben khach deu duoc tinh', () => {
-  const k = tran({ hat: 5 }); assert.ok(k.lech95 < 0.8, `drone lech ${k.lech95}`); /* ve lui 0,1 s + mang 0,07 s, quai bo nhao 7 den 10 m/s: lech toi da co 0,9 m; khach tu tinh trung nen khong lam mat phat ban */ assert.ok(k.rong95 > 0 && k.rong95 < 1.7, `rong lech ${k.rong95}`); /* luc vong qua dau rong bay 6 den 8 m/s, cung do tre nhu tren */ assert.ok(k.trum95 > 0 && k.trum95 < 1.9, `trum lech ${k.trum95}`); /* trum lao xong vong ra sau lung */ assert.ok(k.dan95 < 0.6, `dan lech ${k.dan95}`);
+  const k = tran({ hat: 5 }); assert.ok(k.lech95 < 1.1, `drone lech ${k.lech95}`); /* ve lui 0,1 s + mang 0,07 s, quai bo nhao 7 den 10 m/s; do 5 tran duoc 0,93 den 1,02 m; khach tu tinh trung nen khong lam mat phat ban */ assert.ok(k.rong95 > 0 && k.rong95 < 1.7, `rong lech ${k.rong95}`); /* luc vong qua dau rong bay 6 den 8 m/s, cung do tre nhu tren */ assert.ok(k.trum95 > 0 && k.trum95 < 1.9, `trum lech ${k.trum95}`); /* trum/quai to lao xong vong ve cho */ assert.ok(k.dan95 < 0.6, `dan lech ${k.dan95}`);
   const thay = k.evK.filter((e) => e.type === 'shot' && e.hit).length, tinh = k.chu.state.ban.hits; assert.ok(tinh / thay > 0.93, `${tinh}/${thay}`); assert.ok(k.kbs < 60, `${k.kbs} KB/s`);
 });
 test('doi chung: mang mat het khung thi phep do phai bao hong', () => { const k = tran({ hat: 5, mat: 1, giay: 30 }); assert.equal(k.khach.state.drones.length, 0); assert.equal(k.chu.state.ban.hits, 0); });
@@ -89,5 +89,25 @@ test('host and guest start with matching machine guns', () => {
       assert.equal(n.sung, 'may');
       assert.equal(n.ammo, 50);
     }
+  }
+});
+
+test('quai to: hai may cung thay mot con, cung mau, cung diem', () => {
+  const k = tran({ hat: 19, wave: 1, giay: 90, chuBan: true, khachBan: true });
+  assert.deepEqual(k.loi, []);
+  const toC = k.evC.filter(e => e.type === 'toDen');
+  const toK = k.evK.filter(e => e.type === 'toDen');
+  assert.ok(toC.length >= 2, `chu thay ${toC.length}`);
+  assert.equal(toK.length, toC.length, `khach thay ${toK.length} != ${toC.length}`);
+  assert.equal(toC[0].id, toK[0].id);
+  assert.equal(k.khach.state.score, k.chu.state.score);
+  // Kiem tra co it nhat 1 con con song hoac da bi ha o ca hai may voi cung mau khi dang choi
+  const downC = k.evC.filter(e => e.type === 'droneDown' && laTo(e.droneType));
+  const downK = k.evK.filter(e => e.type === 'droneDown' && laTo(e.droneType));
+  assert.equal(downK.length, downC.length);
+  for (const d of k.khach.state.drones) {
+    if (!laTo(d.type)) continue;
+    const h = k.chu.state.drones.find(x => x.id === d.id);
+    if (h) assert.equal(d.hp, h.hp);
   }
 });

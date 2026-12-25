@@ -1,5 +1,5 @@
 import { Vector3, Quaternion } from 'three';
-import { createGame, hasTarget, laQuai, laTrum, SUNG, TAY_BE, khoCua } from './core/game.js';
+import { createGame, hasTarget, laQuai, laTo, laTrum, SUNG, TAY_BE, khoCua } from './core/game.js';
 import { createOrientation } from './core/orientation.js';
 import { createCamera } from './core/camera.js';
 import { createSangPhong } from './core/sang-phong.js';
@@ -130,8 +130,8 @@ function boot() {
     if (state.phase === 'playing' && !state.dau) {
       for (const d of state.drones) {
         const rong = d.type === 'dragon' || laTrum(d.type);
-        if (d.dead || !(rong || laQuai(d.type))) continue;
-        const cach = Math.max(1, Math.hypot(d.x, d.y, d.z) - (rong ? 3 : 0)); // rong to, dap canh nghe tu xa hon
+        if (d.dead || !(rong || laTo(d.type) || laQuai(d.type))) continue;
+        const cach = Math.max(1, Math.hypot(d.x, d.y, d.z) - (rong ? 3 : laTo(d.type) ? 1.5 : 0)); // rong to, dap canh nghe tu xa hon
         if (cach < xa) { xa = cach; gan = d; }
       }
     }

@@ -2306,7 +2306,7 @@ export function createAudio() {
   }
 
   // Tieng canh cua con quai gan nhat: hai vong lap chay san, chi doi to nho, trai phai va cao do
-  const NHIP_CANH = { dragon: 0.46, daibang: 0.6, sutu: 0.52, doi: 1.3, rongcon: 0.78, bocanh: 0.62, ong: 1 };
+  const NHIP_CANH = { dragon: 0.46, daibang: 0.6, sutu: 0.52, camap: 0.74, bocap: 0.88, doi: 1.3, rongcon: 0.78, bocanh: 0.62, ong: 1 };
   let canh = null, canhLuc = 0;
   /** loai: ma quai hoac null (im). xa: met. pan: -1 trai, 1 phai. roi: met/giay, am la dang lao toi */
   function vayCanh(loai, xa = 0, pan = 0, roi = 0) {
@@ -2494,17 +2494,18 @@ export function createAudio() {
           playTone(out, 'triangle', not, not, 0.12, 0.075, 0.34, 3200);
           break;
         }
+        const midBoss = ev.droneType === 'camap' || ev.droneType === 'bocap';
         const boss = ev.droneType === 'boss' || ev.droneType === 'daibang' || ev.droneType === 'sutu';
-        if (boss) playBuffer(ensureDragonBuffer('dragonStagger'), out, { rate: 0.9, gain: 0.32, delay: 0.12 });
+        if (boss || midBoss) playBuffer(ensureDragonBuffer('dragonStagger'), out, { rate: midBoss ? 1.1 : 0.9, gain: midBoss ? 0.24 : 0.32, delay: 0.12 });
         const tank = ev.droneType === 'tank';
         const expBuf = ensureExplosionBuffer();
-        const baseRate = boss ? 0.74 : tank ? 0.86 : 0.96 + Math.random() * 0.14;
-        const baseGain = boss ? 1.0 : tank ? 1.0 : 0.95;
+        const baseRate = boss ? 0.74 : midBoss ? 0.8 : tank ? 0.86 : 0.96 + Math.random() * 0.14;
+        const baseGain = boss || midBoss ? 1.0 : tank ? 1.0 : 0.95;
         playBuffer(expBuf, out, { rate: baseRate, gain: baseGain });
 
-        if (boss) {
+        if (boss || midBoss) {
           playBuffer(expBuf, out, { rate: 0.82, gain: 0.56, delay: 0.17 });
-          playBuffer(expBuf, out, { rate: 0.68, gain: 0.66, delay: 0.36 });
+          if (boss) playBuffer(expBuf, out, { rate: 0.68, gain: 0.66, delay: 0.36 });
         }
 
         // Tieng diem thuong giu lai nhung nho, gon
@@ -2533,6 +2534,23 @@ export function createAudio() {
         break;
       case 'trumGian':
         playBuffer(ensureDragonBuffer('keu-' + ev.droneType), masterGain, { rate: 0.9, gain: 0.46 });
+        break;
+      case 'toDen':
+        playTone(masterGain, 'sawtooth', ev.droneType === 'camap' ? 140 : 190, 95, 0.38, 0.18, 0, 820);
+        playNoise(masterGain, 520, 1400, 1.2, 0.34, 0.22, 0.05);
+        break;
+      case 'toGong':
+        playBuffer(ensureDragonBuffer('dragonCharge'), out, { rate: ev.droneType === 'camap' ? 1.2 : 1.45, gain: 0.42 });
+        break;
+      case 'toBan':
+        playTone(out, 'sawtooth', 620, 140, 0.16, 0.14, 0, 2100);
+        playNoise(out, 1500, 480, 1.1, 0.11, 0.24, 0);
+        break;
+      case 'toCan':
+        playBuffer(ensureExplosionBuffer(), out, { rate: 1.4, gain: 0.32 });
+        break;
+      case 'toChoang':
+        playBuffer(ensureDragonBuffer('dragonStagger'), out, { rate: 1.28, gain: 0.5 });
         break;
 
       case 'dragonCharge': {

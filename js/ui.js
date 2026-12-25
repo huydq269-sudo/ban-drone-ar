@@ -1,4 +1,4 @@
-import { SUNG, TRUM, laTrum } from './core/game.js';
+import { QUAI_TO, SUNG, TRUM, laTrum } from './core/game.js';
 import { playIntroCue } from './audio.js';
 
 const HERO_KEY = 'ban_drone_hero';
@@ -1025,6 +1025,12 @@ export function createUI() {
       case 'trumDen': {
         const t = TRUM[ev.droneType];
         if (t) showWaveBanner(t.ten, `Trùm bàn ${ev.droneType === 'daibang' ? 1 : 2} xuất hiện!`, true, 2200);
+        break;
+      }
+
+      case 'toDen': {
+        const t = QUAI_TO[ev.droneType];
+        if (t) showWaveBanner(t.ten, ev.droneType === 'camap' ? 'Bắn lõi ngực khi lấy đà!' : 'Coi chừng 3 viên từ kim đuôi!', true, 2000);
         break;
       }
 
