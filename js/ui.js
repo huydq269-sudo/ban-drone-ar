@@ -1,4 +1,4 @@
-import { QUAI_TO, SUNG, TRUM, laTrum } from './core/game.js';
+import { BAN_CUOI, QUAI_TO, SUNG, TRUM, VONG, laTrum } from './core/game.js';
 import { playIntroCue } from './audio.js';
 
 const HERO_KEY = 'ban_drone_hero';
@@ -546,12 +546,12 @@ export function createUI() {
       if (loadingTitle) loadingTitle.textContent = (data && data.title) || 'Đang chuẩn bị';
       if (loadingMsg) loadingMsg.textContent = (data && data.message) || 'Đang mở camera và cảm biến xoay...';
     } else if (name === 'paused') {
-      if (pauseWave) pauseWave.textContent = String(cache.wave > 0 ? cache.wave : 1);
+      if (pauseWave) pauseWave.textContent = `${cache.wave > 0 ? cache.wave : 1}/${BAN_CUOI}`;
       if (pauseScore) pauseScore.textContent = formatScore(cache.score >= 0 ? cache.score : 0);
     } else if (name === 'over' && data) {
       if (overScore) overScore.textContent = formatScore(Math.round(data.score || 0));
       if (overBest) overBest.textContent = formatScore(Math.round(data.best || 0));
-      if (overWave) overWave.textContent = String(data.wave || 1);
+      if (overWave) overWave.textContent = `${data.wave || 1}/${BAN_CUOI}`;
       if (overKills) overKills.textContent = String(data.kills || 0);
       if (overAcc) overAcc.textContent = formatAccuracy(data.accuracy);
       if (overNewBest) overNewBest.hidden = !data.newBest;
@@ -571,12 +571,13 @@ export function createUI() {
     }
   }
 
-  /** Loi nhac khi danh hai trum co canh */
+  /** Loi nhac khi danh trum. Moi trum mot kieu lao va mot kieu ban */
+  const DON_TRUM = { daibang: ['SẮP BỔ NHÀO', 'SẮP BẮN LOẠT ĐẠN'], sutu: ['SẮP VỒ', 'SẮP PHUN LỬA'], droxme: ['SẮP LAO', 'SẮP BẮN LOẠT ĐẠN'], bocapchua: ['SẮP KẸP', 'SẮP BẮN KIM LỬA'] };
+  const nhacTia = (d) => (d.charging < 1 ? 'SẮP QUÉT TIA LAZE! BẮN LÕI NGAY' : 'BẮN LÕI ĐỂ CẮT TIA!');
   function nhacTrum(d, state) {
-    const chim = d.type === 'daibang';
     if (d.stagger > 0) return 'TRÙM CHOÁNG! BẮN MẠNH VÀO LÕI';
-    if (d.charging > 0) return d.don === 0 ? `${chim ? 'SẮP BỔ NHÀO' : 'SẮP VỒ'}! BẮN LÕI ĐỂ CHẶN` : `${chim ? 'SẮP BẮN LOẠT ĐẠN' : 'SẮP GẦM RA LỬA'}! BẮN LÕI ĐỂ CHẶN`;
-    return state.time < bossIntro ? 'BẮN LÕI SÁNG GIỮA NGỰC' : '';
+    if (d.charging > 0) return d.don === 2 ? nhacTia(d) : `${DON_TRUM[d.type][d.don]}! BẮN LÕI ĐỂ CHẶN`;
+    return state.time < bossIntro ? (d.type === 'droxme' ? 'BẮN VÀO MẮT ĐỎ Ở GIỮA' : 'BẮN LÕI SÁNG GIỮA NGỰC') : '';
   }
 
   /** Thanh mau trum: chi cham vao trang khi so doi */
@@ -584,7 +585,7 @@ export function createUI() {
   function updateBoss(state) {
     let d = null;
     for (const x of state.drones || []) if (x.type === 'dragon' || laTrum(x.type)) { d = x; break; }
-    if (d?.type !== 'dragon' && (state.wave || 1) < 3) bossCutinPlayed = false;
+    if (d?.type !== 'dragon' && (state.wave || 1) < BAN_CUOI) bossCutinPlayed = false;
     if ((d?.type ?? '') !== bossShown) {
       bossShown = d?.type ?? '';
       bossIntro = (state.time || 0) + 4;
@@ -599,7 +600,7 @@ export function createUI() {
       if (bossHp) bossHp.textContent = `${Math.ceil(d.hp)} / ${d.maxHp}`;
       if (bossFill) bossFill.style.transform = `scaleX(${d.hp / d.maxHp})`;
     }
-    const warn = laTrum(d.type) ? nhacTrum(d, state) : d.charging > 0 ? 'SẮP PHUN LỬA! BẮN LÕI ĐỂ CHẶN' : d.stagger > 0 ? 'RỒNG CHOÁNG! BẮN MẠNH VÀO LÕI' : d.z > -4 ? 'RỒNG BAY VÒNG QUANH! XOAY NGƯỜI BẮN THEO' : state.time < bossIntro ? 'TRÙM CUỐI! BẮN LÕI SÁNG GIỮA NGỰC' : '';
+    const warn = laTrum(d.type) ? nhacTrum(d, state) : d.charging > 0 ? d.don === 2 ? nhacTia(d) : 'SẮP PHUN LỬA! BẮN LÕI ĐỂ CHẶN' : d.stagger > 0 ? 'RỒNG CHOÁNG! BẮN MẠNH VÀO LÕI' : d.z > -4 ? 'RỒNG BAY VÒNG QUANH! XOAY NGƯỜI BẮN THEO' : state.time < bossIntro ? 'TRÙM CUỐI! BẮN LÕI SÁNG GIỮA NGỰC' : '';
     if (warn !== bossWarnShown) {
       bossWarnShown = warn;
       if (bossWarn) {
@@ -838,7 +839,7 @@ export function createUI() {
     const wave = state.wave || 1;
     if (wave !== cache.wave) {
       cache.wave = wave;
-      if (hudWave) hudWave.textContent = String(wave);
+      if (hudWave) hudWave.textContent = `${wave}/${BAN_CUOI}`;
     }
 
     updateBoss(state);
@@ -850,7 +851,7 @@ export function createUI() {
       if (waveBreakPill) {
         waveBreakPill.hidden = breakSec <= 0;
         if (breakSec > 0) {
-          waveBreakPill.textContent = `Bàn mới sau ${breakSec}s`;
+          waveBreakPill.textContent = `Vòng mới sau ${breakSec}s`;
         }
       }
     }
@@ -1015,16 +1016,16 @@ export function createUI() {
           if (waveBanner) waveBanner.hidden = true;
           triggerBossCutin();
         } else if (ev.boss) {
-          showWaveBanner(`BÀN ${w}: TRÙM XUẤT HIỆN`, 'Bắn vào lõi đỏ', true, 2400);
+          showWaveBanner(`VÒNG ${w}: TRÙM XUẤT HIỆN`, 'Bắn vào lõi đỏ', true, 2400);
         } else {
-          showWaveBanner(`BÀN ${w}`, w === 1 ? 'Bắn quái bay và drone' : 'Quái đông hơn rồi, cẩn thận!', false, 2200);
+          showWaveBanner(`VÒNG ${w}: ${VONG[w]?.ten ?? ''}`, VONG[w]?.ta ?? '', false, 2600);
         }
         break;
       }
 
       case 'trumDen': {
         const t = TRUM[ev.droneType];
-        if (t) showWaveBanner(t.ten, `Trùm bàn ${ev.droneType === 'daibang' ? 1 : 2} xuất hiện!`, true, 2200);
+        if (t) showWaveBanner(t.ten, `Trùm vòng ${t.vong} xuất hiện!`, true, 2200);
         break;
       }
 
@@ -1036,7 +1037,7 @@ export function createUI() {
 
       case 'waveClear': {
         const w = ev.wave || 1;
-        showWaveBanner(`XONG BÀN ${w}`, w === 2 ? 'Rồng đỏ sắp tới!' : 'Đã hồi thêm giáp', false, 1600);
+        showWaveBanner(`XONG VÒNG ${w}`, w === BAN_CUOI - 1 ? 'Rồng đỏ sắp tới!' : 'Đã hồi thêm giáp', false, 1600);
         break;
       }
 

@@ -10,7 +10,15 @@ const GOC = Object.freeze({ x: 0, y: 0, z: 0 });
 const NO_EVENTS = Object.freeze([]);
 const DEG = Math.PI / 180;
 const tron = (a, b, u) => a + (b - a) * u;
-export const BAN_CUOI = 3;   // rong ra o ban 3, ha rong la thang
+export const BAN_CUOI = 5;   // rong ra o vong 5, ha rong la thang
+/** Ten va loi gioi thieu cua tung vong, moi vong mot kieu quai rieng */
+export const VONG = Object.freeze({
+  1: { ten: 'BẦY DƠI', ta: 'Dơi lượn ào ào, lúc xa lúc gần' },
+  2: { ten: 'ĐỘI DROX', ta: 'Toàn drone, bay thành đội hình' },
+  3: { ten: 'TỔ ONG', ta: 'Ong vụt rất nhanh, coi chừng bọ cạp' },
+  4: { ten: 'HANG RỒNG CON', ta: 'Rồng con phun lửa, cá mập lao tới' },
+  5: { ten: 'RỒNG ĐỎ', ta: 'Trùm cuối' },
+});
 export const SAN = -1.25;    // mat dat so voi mat nguoi choi, met
 const TAM_NO = 2;            // ban kinh no, met (khau nao co tamNo thi theo khau do)
 const CHO_HOI = 0.45;        // canh tay: ngung ban bang nay giay thi nang luong bat dau day lai
@@ -47,12 +55,15 @@ const LUON = Object.freeze({
 });
 export const laQuai = (type) => Object.hasOwn(QUAI, type);
 
-/** Trum co canh, ra khi ban 1 va ban 2 da sach quai. Luon nhu quai nho, luan phien hai don: lao vao nguoi choi (don 0) va ban tu xa (don 1).
- * Dang lay da ma trung loi hoac dau du `chan` mau thi choang, mat don. Con nua mau thi noi gian, danh don dap hon va goi them quai.
+/** Trum cua vong 1 den 4, ra khi vong da sach quai. Luon xa gan, lan luot cac don trong `don`: 0 lao vao nguoi choi, 1 ban tu xa, 2 quet tia laze.
+ * to: phong to bao nhieu lan so voi hinh goc. tia: mau mat khi tia quet qua. nhipVien: giay giua hai vien.
+ * Dang lay da ma trung loi hoac dau du `chan` mau thi choang, mat don (tia laze thi luon ban ra, du mau thi bi cat giua chung). Con nua mau thi noi gian, danh don dap hon va goi them quai.
  * lao: mau mat khi bi lao trung, phun: mau mat moi vien, vien: so vien moi loat [thuong, noi gian], vong: lao xong vong ra sau lung roi ve (sai: bat nguoc ve cho) */
 export const TRUM = Object.freeze({
-  daibang: { ten: 'ĐẠI BÀNG THÉP', hp: 90, radius: 1.5, points: 3000, lao: 8, phun: 5, vien: [3, 5], chan: 6, tat: 0.6 },
-  sutu: { ten: 'SƯ TỬ VÀNG', hp: 120, radius: 1.6, points: 5000, lao: 10, phun: 7, vien: [2, 3], chan: 8, tat: 0.2 },
+  daibang: { ten: 'ĐẠI BÀNG THÉP', vong: 1, to: 1.35, hp: 115, radius: 2, points: 3000, don: [1, 2, 0], lao: 7, phun: 4, tia: 5, vien: [3, 5], nhipVien: 0.16, chan: 6, tat: 0.6 },
+  sutu: { ten: 'SƯ TỬ VÀNG', vong: 4, to: 1.35, hp: 180, radius: 2.1, points: 5000, don: [1, 0], lao: 10, phun: 7, tia: 0, vien: [3, 4], nhipVien: 0.3, chan: 8, tat: 0.2 },
+  droxme: { ten: 'DROX MẸ', vong: 2, to: 1.3, hp: 140, radius: 1.885, points: 3500, don: [1, 2], lao: 0, phun: 4, tia: 8, vien: [4, 6], nhipVien: 0.15, chan: 7, tat: 0 },
+  bocapchua: { ten: 'BỌ CẠP CHÚA', vong: 3, to: 2.1, hp: 150, radius: 1.8, points: 4000, don: [1, 2, 0], lao: 9, phun: 4, tia: 8, vien: [4, 6], nhipVien: 0.2, chan: 7, tat: 0.35 },
 });
 export const laTrum = (type) => Object.hasOwn(TRUM, type);
 
@@ -66,22 +77,32 @@ const coVung = (type) => type === 'dragon' || laTrum(type) || laTo(type); // tha
 // gan: luon gan nhat may met, de tren man hinh to han quai nho (dung 6 m thi trong be hon con doi). ha: bo cap co duoi vuon cao nen than bay thap hon
 const TO_CAO_THAP = -0.45, TO_CAO_CAO = 0.15; // tam than quai to luon thap quanh tam mat, khong qua 14 do
 const LAO = 2.6, LAY_LAO = 0.6;   // giay cho mot cu lao, phan dau lui ra lay da
-const LAO_TOI = 2.1;               // lao toi cach mat nguoi choi nay met
+const LAO_TOI = 2.1;               // lao toi cach mat nguoi choi nay met (trum to thi dung xa hon)
+const TIA_NAP = 1.5, TIA_BAN = 1.6; // tia laze: giay gom nang luong, giay quet
+const XA_LUI = 3.4;                // quai nho luc luon ra xa thi lui them toi da nay met
 export const coSung = (ten) => typeof ten === 'string' && Object.hasOwn(SUNG, ten);
 const CAN = 1.5;             // bo nhao toi cach mat nguoi choi nay met thi can
 const GIAY_CAN = 1.1;        // mot cu bo nhao: LAY_DA phan dau lui ra ngoc len, con lai lao vao
 const LAY_DA = 0.42;
 const VE_CHO = 3.2;          // can xong vot qua vai nguoi choi, vong ra sau lung roi ve cho luon trong nay giay
 const NGHI_CAN = 2.4;        // giay giua hai cu can cua ca bay
-const HOI_HA_QUAI = 3;       // ha mot con quai hoi lai chung nay mau
+const HOI_HA_QUAI = 3;       // ha mot con quai (hoac mot chiec trong doi hinh drone) hoi lai chung nay mau
+const HOI_VONG = 30;         // xong mot vong hoi lai chung nay mau
 
-/** bay: drone. quai: tong so quai co canh, cungLuc: nhieu nhat bao nhieu con mot luc, nhip: giay giua hai con, goc: do lech trai phai, cao: khoang do cao so voi mat (ban rong thi bay thap cho khoi che rong) */
+/** bay: drone co san luc vao vong. doi: cac doi hinh drone ra lan luot (V: mui ten, ran: noi duoi nhau, vong: xoay tron). to: [phan quai da ra, loai quai to]. quai: tong so quai co canh, cungLuc: nhieu nhat bao nhieu con mot luc, nhip: giay giua hai con, goc: do lech trai phai, cao: khoang do cao so voi mat (ban rong thi bay thap cho khoi che rong) */
 const CAO_NHAT = 0.42;       // quai co canh khong luon cao hon mat qua muc nay (met), choi lau khong moi co
 const GOC_CUOI = 16 * DEG;    // con vai con cuoi thi tu dat ve gan huong truoc mat, khoi phai di tim
 const BAN = {
-  1: { bay: ['scout', 'scout', 'scout'], quai: 20, cungLuc: 4, nhip: 1.3, goc: 30, cao: [-0.75, 0], trum: 'daibang', loai: ['doi', 'doi', 'rongcon', 'doi'] },
-  2: { bay: ['scout', 'gunner', 'scout', 'tank'], quai: 30, cungLuc: 6, nhip: 1.1, goc: 46, cao: [-0.8, 0.12], trum: 'sutu', loai: ['doi', 'ong', 'doi', 'rongcon', 'doi', 'ong', 'bocanh'] },
-  3: { bay: [], quai: Infinity, cungLuc: 3, nhip: 2.4, goc: 42, cao: [-0.8, -0.2], loai: ['doi', 'rongcon', 'doi', 'ong'] },
+  1: { bay: ['scout', 'scout', 'scout'], quai: 20, cungLuc: 5, nhip: 1.1, goc: 34, cao: [-0.75, 0], trum: 'daibang', loai: ['doi'] },
+  2: { bay: [], quai: 0, cungLuc: 4, nhip: 1.2, goc: 46, cao: [-0.8, 0], trum: 'droxme', loai: ['doi'], doi: [
+    { kieu: 'V', ds: ['scout', 'scout', 'gunner', 'scout', 'scout'] },
+    { kieu: 'ran', ds: ['gunner', 'scout', 'scout', 'scout', 'scout', 'scout'] },
+    { kieu: 'vong', ds: ['gunner', 'scout', 'gunner', 'scout', 'gunner', 'scout'] },
+    { kieu: 'V', ds: ['scout', 'gunner', 'tank', 'gunner', 'scout'] },
+  ] },
+  3: { bay: [], quai: 24, cungLuc: 5, nhip: 1.1, goc: 44, cao: [-0.8, 0.05], trum: 'bocapchua', loai: ['ong', 'ong', 'ong', 'bocanh', 'ong', 'ong'], to: [[0.5, 'bocap']] },
+  4: { bay: [], quai: 26, cungLuc: 5, nhip: 1.1, goc: 46, cao: [-0.8, 0.12], trum: 'sutu', loai: ['rongcon', 'rongcon', 'doi', 'rongcon', 'rongcon'], to: [[0.33, 'camap'], [0.7, 'camap']] },
+  5: { bay: [], quai: Infinity, cungLuc: 3, nhip: 2.4, goc: 42, cao: [-0.8, -0.2], loai: ['doi', 'rongcon', 'doi', 'ong'] },
 };
 
 /** Hai nguoi choi chung thi nhan them bao nhieu lan: tong so quai, so con cung luc, toc do ra. Drone va dan goi them van nhan 1,5 */
@@ -95,18 +116,20 @@ const TYPES = {
   dragon: { hp: 300, radius: 3.6, damage: 6, points: 10000 },
 };
 
-const ZONES = [
+const TO_RONG = 1.2;        // rong phong to so voi hinh goc
+const phong = (ds, k) => ds.map((v) => ({ ...v, x: v.x * k, y: v.y * k, z: v.z * k, radius: v.radius * k }));
+const ZONES = phong([
   { part: 'core', x: 0, y: 0.15, z: 1, radius: 0.48, dmg: 3 },
   { part: 'head', x: 0, y: 2.35, z: 1.35, radius: 0.62, dmg: 2 },
   { part: 'wingL', x: -2.5, y: 1.35, z: -0.2, radius: 0.7, dmg: 2, wing: 'L' },
   { part: 'wingR', x: 2.5, y: 1.35, z: -0.2, radius: 0.7, dmg: 2, wing: 'R' },
   { part: 'body', x: 0, y: -0.1, z: 0.1, radius: 1.35, dmg: 1 },
   { part: 'legs', x: 0, y: -1.9, z: 0.1, radius: 1, dmg: 1 },
-];
+], TO_RONG);
 
-/** Vung trung dan cua hai trum, met tinh tu loi giua nguc. Rong tay hon hinh ve mot chut cho tre con */
+/** Vung trung dan cua cac trum, met tinh tu loi giua nguc (chua nhan `to`). Rong tay hon hinh ve mot chut cho tre con */
 const VUNG_TRUM = {
-  daibang: [
+  daibang: phong([
     { part: 'core', x: 0, y: 0, z: 0.15, radius: 0.36, dmg: 3 },
     { part: 'head', x: 0, y: 0.78, z: 0.1, radius: 0.42, dmg: 2 },
     { part: 'body', x: 0, y: -0.3, z: 0, radius: 0.66, dmg: 1 },
@@ -115,8 +138,8 @@ const VUNG_TRUM = {
     { part: 'wingL', x: -2.35, y: 0.6, z: -0.1, radius: 0.92, dmg: 1 },
     { part: 'wingR', x: 2.35, y: 0.6, z: -0.1, radius: 0.92, dmg: 1 },
     { part: 'legs', x: 0, y: -1.15, z: 0, radius: 0.6, dmg: 1 },
-  ],
-  sutu: [
+  ], TRUM.daibang.to),
+  sutu: phong([
     { part: 'core', x: 0, y: 0, z: 0.15, radius: 0.38, dmg: 3 },
     { part: 'head', x: 0, y: 0.92, z: 0.15, radius: 0.55, dmg: 2 },
     { part: 'body', x: 0, y: -0.35, z: 0, radius: 0.8, dmg: 1 },
@@ -125,7 +148,13 @@ const VUNG_TRUM = {
     { part: 'wingL', x: -2.5, y: 1.35, z: -0.1, radius: 0.75, dmg: 1 },
     { part: 'wingR', x: 2.5, y: 1.35, z: -0.1, radius: 0.75, dmg: 1 },
     { part: 'legs', x: 0, y: -1.2, z: 0, radius: 0.55, dmg: 1 },
-  ],
+  ], TRUM.sutu.to),
+  droxme: phong([
+    { part: 'core', x: 0, y: 0, z: 0.6, radius: 0.36, dmg: 3 },
+    { part: 'body', x: 0, y: 0, z: 0, radius: 0.85, dmg: 1 },
+    { part: 'wingL', x: -1.05, y: 0.05, z: 0, radius: 0.62, dmg: 1 },
+    { part: 'wingR', x: 1.05, y: 0.05, z: 0, radius: 0.62, dmg: 1 },
+  ], TRUM.droxme.to),
 };
 /** Vung trung dan cua hai quai to (sai canh ~2,8 m), dung lai diemRong nhu VUNG_TRUM */
 const VUNG_TO = {
@@ -146,13 +175,15 @@ const VUNG_TO = {
     { part: 'legs', x: 0, y: -0.64, z: 0, radius: 0.39, dmg: 1 },
   ],
 };
+VUNG_TRUM.bocapchua = phong(VUNG_TO.bocap, TRUM.bocapchua.to);
 const vungCua = (type) => VUNG_TRUM[type] ?? VUNG_TO[type] ?? ZONES;
 
 /** Rong bay so 8 truoc mat. rong: lech trai phai toi da (rad), nhip: toc do bay. Do cao va khoang cach tinh bang met. */
 const BAY_RONG = { 1: { rong: 0.8, nhip: 0.56, vong: 9 }, 2: { rong: 0.9, nhip: 0.58, vong: 8.5 }, 3: { rong: 1, nhip: 0.62, vong: 8 } };
 /** Mot vong quanh nguoi choi, ngang tam vai chu khong qua dau: [phan duong da di, lech ngang, ra truoc, do cao] (met). Hai dau la cho rong dang luon truoc mat. */
 const DUONG_VONG = [[0], [0.114, -4, 6.2, 0.7], [0.248, -7, 0, 0.9], [0.398, -3.6, -6.9, 0.9], [0.558, 4.6, -7.4, 0.8], [0.734, 9.2, 0.4, 0.6], [1]];
-const CAO_RONG = 0.5;        // do cao giua duong bay
+const XA_RONG = 12.2;        // rong luon xa nhat bao nhieu met, luc sa vao thi con 8,6
+const CAO_RONG = 0.25;       // do cao giua duong bay
 const BO_NHAO = 3.2;         // giay cho mot cu bo nhao sau khi phun lua
 
 /** Diem (x, y, z) tren minh rong doi ra cho dung trong phong: nghieng canh, cui xuong nhin nguoi choi, roi quay mat. */
@@ -162,6 +193,21 @@ export function diemRong(d, x, y, z, ra) {
   ra.x = d.x + ngang * c + truoc * s;
   ra.y = d.y + cao * cu - z * su;
   ra.z = d.z - ngang * s + truoc * c;
+  return ra;
+}
+
+/** Mieng (noi tia laze va luong lua phun ra) cua tung trum, met tinh tu tam than, dung voi diemRong */
+export const MIENG = Object.freeze({ dragon: [-0.3, 2.4, 2.4], daibang: [0, 1.04, 0.5], sutu: [0, 1.05, 0.5], droxme: [0, 0, 1], bocapchua: [0.1, 2.05, 1.35] });
+export const TO_CUA_RONG = TO_RONG;
+/**
+ * Tia laze cua trum quet ngang truoc mat nguoi choi: diem cuoi cua tia luc u (0..1). goc: huong cua trum (rad, atan2(x, -z)), ben: 1 hoac -1.
+ * Vao tu mot ben duoi san, dang len sat duoi tam mat luc u = 0,5 (luc do mat mau), roi quet sang ben kia.
+ */
+export function diemTia(u, goc, ben, ra) {
+  const a = goc + ben * (1 - 2 * u) * 1.15, xa = 2.2 - 0.7 * Math.sin(Math.PI * u);
+  ra.x = xa * Math.sin(a);
+  ra.y = SAN + 0.85 * Math.sin(Math.PI * u) ** 2;
+  ra.z = -xa * Math.cos(a);
   return ra;
 }
 
@@ -317,6 +363,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
   let theFire = 0;
   let trumRa = false; // trum cua ban nay da ra chua
   let quaiCon = 0, quaiTong = 0, quaiCho = 0, quaiThu = 0, quaiNghi = 0, toLich = []; // quai co canh & lich ra quai to
+  let doiLich = [], doiCho = 0; // cac doi hinh drone con lai cua vong
   const movement = new WeakMap();
   const projectiles = new WeakMap();
 
@@ -343,8 +390,8 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
       phase: rng() * Math.PI * 2, cooldown: 2.5 + rng() * 3,
     };
     if (type === 'dragon') {
-      Object.assign(drone, { y: CAO_RONG, facing: 0, cui: 0, nghieng: 0, phase: 1, stagger: 0, wings: { L: 1, R: 1 } });
-      Object.assign(motion, { bay: 0, vong: 0, ben: motion.direction, luot: 0, sap: false, da: 0, rong: BAY_RONG[1].rong, bo: 0, gan: 0, sut: 0, cho: 1.8, cooldown: breathDelay(1), weakDamage: 0, remaining: 0, interval: 0 });
+      Object.assign(drone, { y: CAO_RONG, facing: 0, cui: 0, nghieng: 0, phase: 1, stagger: 0, don: 0, wings: { L: 1, R: 1 } });
+      Object.assign(motion, { tia: 0, luotTia: rng() < 0.5 ? 1 : 0, bay: 0, vong: 0, ben: motion.direction, luot: 0, sap: false, da: 0, rong: BAY_RONG[1].rong, bo: 0, gan: 0, sut: 0, cho: 1.8, cooldown: breathDelay(1), weakDamage: 0, remaining: 0, interval: 0 });
     }
     movement.set(drone, motion);
     state.drones.push(drone);
@@ -359,6 +406,43 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     const bay = () => state.drones.length - soQuai();
     if (bay() < 4) spawnDrone(phase === 3 ? 'gunner' : 'scout', -0.65, -0.03, 8);
     if (bay() < 4) spawnDrone('scout', 0.65, -0.03, 8);
+  }
+
+  /** Mot doi hinh drone chui ra tu cong khong gian roi cung luon theo mot duong bay xa gan */
+  function spawnDoi({ kieu, ds }) {
+    const so = dong(ds.length), pha = rng() * 6.2832, ben = rng() < 0.5 ? -1 : 1, yaw = (rng() * 2 - 1) * 0.35, xa = 13;
+    events.push({ type: 'portalMo', x: xa * Math.sin(yaw), y: -0.1, z: -xa * Math.cos(yaw), loai: ds[0], so, doiHinh: kieu });
+    for (let i = 0; i < so; i++) {
+      spawnDrone(ds[i % ds.length], yaw, 0, xa);
+      const m = movement.get(state.drones[state.drones.length - 1]);
+      m.doi = { kieu, i, so, pha, ben, tuoi: 0, yaw, xa, hep: 1 };
+      m.cooldown = 2.4 + rng() * 4;
+    }
+  }
+
+  /** Cho cua tung chiec trong doi hinh. Khoang cach tinh bang met nen luc bay ra xa ca doi nho lai, luc sa vao thi to len */
+  function choDoi(g, dt) {
+    g.tuoi += dt;
+    const t = g.tuoi - (g.kieu === 'ran' ? g.i * 0.36 : 0), giua = g.i - (g.so - 1) / 2, cuoi = !doiLich.length && state.drones.length <= 2;
+    g.hep += ((cuoi ? 0.35 : 1) - g.hep) * (1 - Math.exp(-1.5 * dt));
+    let yaw = g.ben * 0.5 * Math.sin(0.6 * t), xa = 8.8 - 3.4 * Math.sin(0.62 * t + g.pha * 0.2), y = -0.2 + 0.22 * Math.sin(0.9 * t);
+    if (g.kieu === 'V') {
+      xa += Math.abs(giua) * 0.7;
+      yaw += giua * 1.3 / xa;
+      y += Math.abs(giua) * 0.12;
+    } else if (g.kieu === 'vong') {
+      const a = g.i / g.so * 6.2832 + 1.25 * g.ben * t;
+      yaw += (1.3 + 0.09 * g.so) * Math.cos(a) / xa;
+      y += 0.62 * Math.sin(a);
+    } else {
+      xa = 7.6 - 3 * Math.sin(0.7 * t);
+      yaw = g.ben * 0.78 * Math.min(1, 6.5 / xa) * Math.sin(0.95 * t);
+      y = -0.15 + 0.42 * Math.sin(1.9 * t);
+    }
+    const u = Math.max(0, Math.min(1, t / 2)), em = u * u * (3 - 2 * u);
+    cho.yaw = tron(g.yaw, yaw * g.hep, em);
+    cho.y = tron(-0.1, y, em);
+    cho.xa = tron(g.xa, Math.max(4.4, cuoi ? Math.min(7, xa) : xa), em);
   }
 
   function tamQuai(type) {
@@ -403,7 +487,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
         vong: rng() < 0.5 ? -1 : 1, dai: 0, ve: 0, vut: 0.4 + rng() * 0.4, ox: 0, oy: 0, dx: 0, dy: 0,
         tuYaw: pYaw, tuY: pY, tuXa: pXa, ra: 1.25, raLau: 1.25,
         phaOng: 0, dz: 0, oz: 0, hep: 1, tuoi: 0, nhanh: 1, nhanhDich: 1, doiY: 0.5 + rng(), tx: 0, ty: 0, tz: 0, txD: 0, tyD: 0, tzD: 0, banCho: 2.2 + rng() * 2.0, daBan: false,
-        phunCho: 3.5 + rng() * 3.0, baoPhun: 0, vutCho: 0.6,
+        phunCho: 3.5 + rng() * 3.0, baoPhun: 0, vutCho: 0.6, doiXa: 0.8 + rng() * 3, lui: 0, luiDich: 0,
       };
       movement.set(quai, m);
       datQuai(quai, pYaw, pY, pXa);
@@ -445,6 +529,12 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
       m.tyD = (rng() * 2 - 1) * L.ne * 0.9;
       m.tzD = (rng() * 2 - 1) * L.ne * 2.5;
     }
+    // Luc vong ra xa, luc sa vao gan, moi con mot nhip
+    if (m.ra <= 0 && (m.doiXa -= dt) <= 0) {
+      m.doiXa = 1.8 + rng() * 2.4;
+      m.luiDich = m.luiDich > 0.5 || rng() < 0.3 ? rng() * 0.2 : 0.65 + rng() * 0.35;
+    }
+    m.lui += ((cuoi ? 0 : m.luiDich) - m.lui) * (1 - Math.exp(-1.2 * dt));
     const e = 1 - Math.exp(-3.2 * dt);
     m.nhanh += (m.nhanhDich - m.nhanh) * e;
     m.tx += (m.txD - m.tx) * e;
@@ -479,7 +569,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
           m.dz *= -0.5;
         }
       }
-      if (m.phaOng === 1 && m.vut < 0.45 && !m.daBan && m.banCho <= 0 && m.xa < 6 && m.ra <= 0 && state.bolts.length < 3 && !d.charging) {
+      if (m.phaOng === 1 && m.vut < 0.45 && !m.daBan && m.banCho <= 0 && m.xa < 6 && m.ra <= 0 && state.bolts.length < (state.wave === 3 ? 4 : 3) && !d.charging) {
         m.daBan = true;
         m.banCho = 5.5 + rng() * 2.5;
         eventAt('droneFire', d, { co: 0.72, droneType: 'ong' });
@@ -505,9 +595,9 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     }
     // Tam vong luon ha xuong vua du de ca vong nam gon duoi muc CAO_NHAT, khoi bi cat phang o dinh
     const day = SAN + 0.2 + d.radius, bien = L.doc + 0.1, giua = Math.max(day + bien, Math.min(CAO_NHAT - bien, m.cao));
-    cho.yaw = m.yaw + (ngang + m.tx) * mo * m.hep;
+    cho.xa = Math.max(2.6, m.xa + (xaThem + m.tz) * mo + XA_LUI * m.lui * (d.type === 'bocanh' ? 0.6 : 1));
+    cho.yaw = m.yaw + (ngang + m.tx) * mo * m.hep * Math.min(1, 5.2 / cho.xa); // o xa thi luon hep lai theo phoi canh, khong vut nhanh gap doi
     if (state.wave === 1) cho.yaw = Math.max(-58 * DEG, Math.min(58 * DEG, cho.yaw));
-    cho.xa = Math.max(2.6, m.xa + (xaThem + m.tz) * mo);
     cho.y = Math.max(day, Math.min(CAO_NHAT, cho.xa * Math.tan(12.2 * DEG), m.cao + (giua - m.cao + doc + m.ty) * mo));
   }
 
@@ -539,6 +629,9 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
       if (d.charging >= 1) {
         d.charging = 0;
         m.ve = VE_CHO;
+        m.luiDich = 0; // ve cho gan truoc, vong ra sau lung ma con lui xa nua thi bay qua nhanh
+        m.lui = 0;
+        m.doiXa = VE_CHO + rng() * 1.5;
         m.sau = state.wave > 1 && soQuai() > 2; // ban 1 va luc con it con: tat ngang roi ve, khong vong ra sau lung
         m.tuY = d.y;
         m.tuXa = CAN;
@@ -558,7 +651,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
         datQuai(d, m.sau ? tron(m.tuYaw, cho.yaw + m.vong * 2 * Math.PI, 1 - (1 - u) ** 1.7) : tron(m.tuYaw, cho.yaw, em) + m.vong * 0.35 * Math.sin(u * Math.PI), tron(m.tuY, cho.y, em) + 0.25 * Math.sin(u * Math.PI), tron(m.tuXa, cho.xa, em) - 0.35 * Math.sin(Math.PI * Math.min(1, u / 0.35)));
       } else {
         datQuai(d, cho.yaw, cho.y, cho.xa);
-        if (!dangCan && quaiNghi <= 0 && m.xa - m.tam < 0.5 && !(m.baoPhun > 0)) {
+        if (!dangCan && quaiNghi <= 0 && m.xa - m.tam < 0.5 && m.lui < 0.3 && !(m.baoPhun > 0)) {
           d.charging = 1e-3;
           m.tuYaw = cho.yaw;
           m.tuY = cho.y;
@@ -623,7 +716,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     else if (lech < -gioi) m.huong = 1;
     const mucYaw = tamYaw + Math.max(-gioi, Math.min(gioi, lech + m.huong * (ban ? 0.05 : m.tocYaw) * dt));
     const t = m.dai += dt * (ban ? 0.22 : 0.85);
-    const mucXa = Math.max(stats.gan, Math.min(stats.gan + 1.3, m.tam + 0.35 * Math.sin(0.6 * t)));
+    const mucXa = Math.max(stats.gan, Math.min(stats.gan + 3, m.tam + 1.2 * (1 - Math.cos(0.75 * t)))); // sa vao gan roi vong ra xa
     const mucY = kepTo((m.canhRong ? -0.35 : -0.15) - stats.ha + 0.18 * Math.sin(0.95 * t));
 
     if (d.stagger > 0) {
@@ -730,7 +823,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
       facing: 0, cui: 0, nghieng: 0, phase: 1, stagger: 0, don: 0,
     };
     const m = {
-      dai: 0, da: 1, sut: 0, cooldown: 4.6, weakDamage: 0, remaining: 0, interval: 0, luot: 0,
+      dai: 0, da: 1, sut: 0, cooldown: 4.6, weakDamage: 0, remaining: 0, interval: 0, luot: 0, tia: 0,
       yaw: 0, y: 2.6, xa: 17, ve: 2.4, veLau: 2.4, veNgang: 0, tuYaw: 0, tuY: 2.6, tuXa: 17,
     };
     movement.set(d, m);
@@ -739,16 +832,24 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     eventAt('trumDen', d, { droneType: type });
   }
 
-  /** Cho trum dang luon toi. Dai bang luon rong va dai hoi, su tu nang hon, dap canh day hon */
+  /** Cho trum dang luon toi: vong ra 11-12 met roi sa vao 6-7 met. Dai bang luon rong va dai hoi, su tu nang hon, drox me truot ngang, bo cap chua bay thap vi duoi vuon cao */
   function choTrum(d, m, dt) {
     const t = m.dai += dt * m.da * (d.phase === 2 ? 1.2 : 1);
     if (d.type === 'daibang') {
-      cho.yaw = 0.46 * Math.sin(0.5 * t);
-      cho.xa = 8.6 + 0.9 * Math.sin(0.83 * t + 1);
+      cho.yaw = 0.52 * Math.sin(0.6 * t);
+      cho.xa = 9.4 + 2.6 * Math.sin(0.72 * t + 1);
       cho.y = -0.1 + 0.75 * (dapLuon(t, 2.6) - 0.5) + 0.2 * Math.sin(1.1 * t);
+    } else if (d.type === 'droxme') {
+      cho.yaw = 0.5 * Math.sin(0.62 * t) + 0.12 * Math.sin(1.9 * t);
+      cho.xa = 9.6 + 2.6 * Math.sin(0.8 * t + 1);
+      cho.y = 0.3 * Math.sin(1.2 * t);
+    } else if (d.type === 'bocapchua') {
+      cho.yaw = 0.48 * Math.sin(0.55 * t) + 0.09 * Math.sin(1.6 * t);
+      cho.xa = 8.4 + 2.2 * Math.sin(0.76 * t + 1);
+      cho.y = -0.5 + 0.28 * Math.sin(0.95 * t);
     } else {
-      cho.yaw = 0.5 * Math.sin(0.44 * t) + 0.08 * Math.sin(1.7 * t);
-      cho.xa = 8.3 + 0.7 * Math.sin(0.7 * t + 2);
+      cho.yaw = 0.52 * Math.sin(0.52 * t) + 0.08 * Math.sin(1.7 * t);
+      cho.xa = 9 + 2.4 * Math.sin(0.68 * t + 2);
       cho.y = -0.15 + 0.55 * (dapLuon(t, 1.7) - 0.5) + 0.25 * Math.sin(0.88 * t);
     }
   }
@@ -766,6 +867,48 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     return d.phase === 2 ? 1.8 + rng() * 0.9 : 3 + rng() * 1.2;
   }
 
+  /** Tia laze cua trum va cua rong: gom nang luong, roi quet ngang qua nguoi choi. Luc nap van tinh mau vao loi, nhung tia da ban ra moi bi cat */
+  function moTia(d, m) {
+    d.don = 2;
+    d.charging = 1e-3;
+    m.tia = m.weakDamage = 0;
+    m.tiaTrung = false;
+    m.tiaBen = rng() < 0.5 ? -1 : 1;
+    eventAt('tiaNap', d, { droneType: d.type, giay: TIA_NAP, ben: m.tiaBen });
+  }
+
+  /** Tra ve true khi tia bi ban cat */
+  function tickTia(d, m, dt, sat, chan) {
+    if (!m.tia) {
+      d.charging = Math.min(1, d.charging + dt / TIA_NAP);
+      if (d.charging < 1) return false;
+      m.tia = 1e-9;
+      eventAt('tiaBan', d, { droneType: d.type, giay: TIA_BAN, ben: m.tiaBen });
+      return false;
+    }
+    m.tia += dt / TIA_BAN;
+    if (m.tia > 0.2 && m.weakDamage >= chan) return true;
+    if (m.tia >= 0.5 && !m.tiaTrung) {
+      m.tiaTrung = true;
+      for (const n of caHai()) if (state.phase === 'playing') matMau(n, { damage: sat, x: d.x, y: d.y, z: d.z });
+    }
+    if (m.tia >= 1) m.tia = d.charging = 0;
+    return false;
+  }
+
+  function tatTia(d, m) {
+    if (d.don === 2 && d.charging) eventAt('tiaTat', d, { droneType: d.type });
+    m.tia = 0;
+  }
+
+  function choangTrum(d, m) {
+    tatTia(d, m);
+    d.stagger = 1;
+    d.charging = m.remaining = m.ve = 0;
+    m.cooldown = nghiDon(d);
+    eventAt('trumChoang', d, { droneType: d.type });
+  }
+
   function tickTrum(d, m, dt) {
     const stats = TRUM[d.type], gian = d.phase === 2, oldX = d.x, oldY = d.y, oldZ = d.z;
     const ban = d.stagger > 0 || d.charging > 0 || m.remaining > 0;
@@ -780,7 +923,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
       const lay = Math.min(1, d.charging / LAY_LAO), em = lay * lay * (3 - 2 * lay), lao = Math.max(0, (d.charging - LAY_LAO) / (1 - LAY_LAO)) ** 1.6;
       m.yaw = m.tuYaw - m.huong * 0.35 * Math.sin(Math.PI * lao);
       m.y = tron(m.tuY + 0.5 * em, -0.25, lao);
-      m.xa = tron(m.tuXa + 1.1 * em, LAO_TOI, lao);
+      m.xa = tron(m.tuXa + 1.1 * em, LAO_TOI * 1.35, lao);
       if (d.charging >= 1) {
         d.charging = 0;
         m.cooldown = nghiDon(d);
@@ -808,12 +951,15 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     d.nghieng += (Math.max(-0.5, Math.min(0.5, -0.13 * ngang)) - d.nghieng) * (1 - Math.exp(-5 * dt));
     if (d.stagger > 0 || (d.charging > 0 && d.don === 0)) return;
 
-    if (m.remaining) {
+    if (d.charging > 0 && d.don === 2) {
+      if (tickTia(d, m, dt, stats.tia, stats.chan * 2 * (state.ban ? 1.6 : 1))) choangTrum(d, m);
+      else if (!d.charging) m.cooldown = nghiDon(d);
+    } else if (m.remaining) {
       m.interval -= dt;
       if (m.interval > 1e-9) return;
       phunTrum(d, m, stats);
       if (!--m.remaining) m.cooldown = nghiDon(d);
-      m.interval += d.type === 'daibang' ? 0.16 : 0.34;
+      m.interval += stats.nhipVien;
     } else if (d.charging > 0) {
       d.charging += dt / (gian ? 1.35 : 1.7);
       if (d.charging < 1) return;
@@ -821,7 +967,11 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
       m.remaining = m.count = stats.vien[d.phase - 1];
       m.interval = 0;
     } else if (!m.ve && (m.cooldown -= dt) <= 1e-9) {
-      d.don = m.luot++ % 2 ? 0 : 1; // don dau tien la ban tu xa, de lam quen
+      d.don = stats.don[m.luot++ % stats.don.length]; // don dau tien la ban tu xa, de lam quen
+      if (d.don === 2) {
+        moTia(d, m);
+        return;
+      }
       d.charging = 1e-9;
       m.weakDamage = 0;
       m.huong = rng() < 0.5 ? -1 : 1;
@@ -832,13 +982,16 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     }
   }
 
-  /** Dai bang ban loat dan tu hai canh, su tu gam ra cau lua */
+  /** Dai bang ban loat dan tu hai canh, drox me ban tu hai ben than, su tu phun luong lua tu mieng, bo cap chua ban kim lua tu duoi */
   function phunTrum(d, m, stats) {
-    const thu = m.count - m.remaining, sutu = d.type === 'sutu', cho = sutu ? diemRong(d, 0, 0.8, 0.6, diem) : diemRong(d, (thu % 2 ? 1 : -1) * (0.7 + 0.3 * thu), 0.6, 0.2, diem);
-    const { x, y, z } = cho;
-    if (!thu) eventAt('trumPhun', d, { droneType: d.type });
-    else if (!sutu) events.push({ type: 'droneFire', id: d.id, x, y, z });
-    bayDan({ x, y, z, damage: stats.phun, toc: sutu ? 5 : 6.4, radius: sutu ? 0.32 : 0.18, lua: sutu, spread: sutu ? (m.remaining - (m.count + 1) / 2) * 0.2 : 0 });
+    const thu = m.count - m.remaining, lua = d.type === 'sutu' || d.type === 'bocapchua', ben = thu % 2 ? 1 : -1;
+    const { x, y, z } = lua ? diemRong(d, ...MIENG[d.type], diem) : diemRong(d, ben * (d.type === 'droxme' ? 1.5 : 0.95 + 0.4 * thu), d.type === 'droxme' ? -0.1 : 0.8, 0.4, diem);
+    if (!thu) {
+      eventAt('trumPhun', d, { droneType: d.type });
+      if (d.type === 'sutu') eventAt('luaPhun', d, { droneType: d.type, giay: m.count * stats.nhipVien + 0.4 });
+    } else if (d.type !== 'sutu') events.push({ type: 'droneFire', id: d.id, x, y, z });
+    const sutu = d.type === 'sutu';
+    bayDan({ x, y, z, damage: stats.phun, toc: sutu ? 5 : lua ? 5.6 : 6.4, radius: sutu ? 0.34 : lua ? 0.24 : 0.18, lua, spread: lua ? (m.remaining - (m.count + 1) / 2) * 0.17 : 0 });
   }
 
   function hitTrum(d, n, { part }, dmg, mat, x, y, z) {
@@ -848,16 +1001,13 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     if (d.phase === 1 && d.hp <= d.maxHp / 2) {
       d.phase = 2;
       hoi(10);
-      if (coQuai) { quaiCon += dong(2); quaiCho = 0.8; }
+      if (d.type === 'droxme') spawnDoi({ kieu: 'vong', ds: ['scout', 'scout', 'scout'] });
+      else if (coQuai) { quaiCon += dong(2); quaiCho = 0.8; }
       eventAt('trumGian', d, { droneType: d.type });
     }
     if (!d.charging || (part !== 'core' && part !== 'head')) return;
     m.weakDamage += mat;
-    if (m.weakDamage < TRUM[d.type].chan * (state.ban ? 1.6 : 1)) return;
-    d.stagger = 1;
-    d.charging = m.remaining = m.ve = 0;
-    m.cooldown = nghiDon(d);
-    eventAt('trumChoang', d, { droneType: d.type });
+    if (d.don !== 2 && m.weakDamage >= TRUM[d.type].chan * (state.ban ? 1.6 : 1)) choangTrum(d, m);
   }
 
   function spawnWave() {
@@ -867,25 +1017,23 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     const ban = BAN[wave];
     quaiCon = !coQuai ? 0 : ban.quai === Infinity ? Infinity : dong(ban.quai, HAI.quai);
     quaiTong = quaiCon;
-    toLich = !coQuai ? [] : wave === 1
-      ? [{ moc: Math.ceil(quaiTong / 2), type: 'camap' }]
-      : wave === 2
-        ? [{ moc: Math.ceil(quaiTong / 3), type: 'camap' }, { moc: Math.ceil(quaiTong * 2 / 3), type: 'bocap' }]
-        : [];
+    toLich = coQuai ? (ban.to ?? []).map(([phan, type]) => ({ moc: Math.ceil(quaiTong * phan), type })) : [];
+    doiLich = [...(ban.doi ?? [])];
+    doiCho = 0.9;
     quaiCho = 0.9;
     quaiThu = 0;
     quaiNghi = 1.5;
     if (wave === BAN_CUOI) {
-      spawnDrone('dragon', 0, 0, 11);
+      spawnDrone('dragon', 0, 0, XA_RONG);
       escorts(1);
       events.push({ type: 'waveStart', wave, boss: true, dragon: true });
       return;
     }
     const count = dong(ban.bay.length);
-    const spread = (22 + (wave - 1) * 24) * DEG;
+    const spread = 22 * DEG;
     for (let i = 0; i < count; i++) {
       const yaw = (2 * i / (count - 1) - 1) * spread;
-      const pitch = (rng() * (wave === 1 ? 8 : 12) - 7) * DEG;
+      const pitch = (rng() * 8 - 7) * DEG;
       spawnDrone(ban.bay[i % ban.bay.length], yaw, pitch, 6 + rng() * 5);
     }
     events.push({ type: 'waveStart', wave, boss: false });
@@ -944,7 +1092,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
   }
 
   function clearWave() {
-    if (state.drones.length || quaiCon > 0 || toLich.length > 0 || state.waveBreak || state.phase !== 'playing') return;
+    if (state.drones.length || quaiCon > 0 || toLich.length || doiLich.length || state.waveBreak || state.phase !== 'playing') return;
     const { trum } = BAN[state.wave];
     if (coQuai && trum && !trumRa) {
       spawnTrum(trum);
@@ -952,7 +1100,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     }
     state.bolts.length = 0;
     for (const n of caHai()) if (n.guc) dungDay(n);
-    hoi(18);
+    hoi(HOI_VONG);
     state.waveBreak = WAVE_BREAK_SECONDS;
     events.push({ type: 'waveClear', wave: state.wave });
   }
@@ -1052,19 +1200,21 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     else if (laTo(hit.type)) hitTo(hit, n, zone ?? { part: 'body' }, dmg, mat, x, y, z);
     else eventAt('droneHit', hit, cua(n));
     if (hit.hp > 0) return;
+    if (hit.don === 2) tatTia(hit, movement.get(hit));
     hit.dead = true;
     n.kills++;
     n.combo++;
     const points = dragon ? TYPES.dragon.points
       : Math.round((TYPES[hit.type] ?? QUAI[hit.type] ?? QUAI_TO[hit.type] ?? TRUM[hit.type]).points * (1 + Math.min(10, n.combo - 1) * 0.1));
     state.score += points;
-    if (laQuai(hit.type) && !n.guc) n.hp = Math.min(MAX_HP, n.hp + HOI_HA_QUAI);
+    if ((laQuai(hit.type) || movement.get(hit)?.doi) && !n.guc) n.hp = Math.min(MAX_HP, n.hp + HOI_HA_QUAI);
     if (laTo(hit.type)) hoi(8);
     eventAt('droneDown', hit, { droneType: hit.type, points, combo: n.combo, ...(laQuai(hit.type) ? { sung: tenSung } : {}), ...cua(n) });
     if (dragon) {
       state.drones.length = state.bolts.length = 0;
       quaiCon = 0;
       toLich = [];
+      doiLich = [];
       finale = 2.6;
     }
   }
@@ -1088,7 +1238,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     if (!d.hp) return;
     if (d.charging && (part === 'core' || part === 'head')) {
       m.weakDamage += mat;
-      stun = m.weakDamage >= (state.ban ? 15 : 9);
+      stun = d.don !== 2 && m.weakDamage >= (state.ban ? 15 : 9);
     }
     while (d.phase < 3 && d.hp <= d.maxHp * (d.phase === 1 ? 0.66 : 0.33)) {
       d.phase++;
@@ -1098,13 +1248,16 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
       escorts(d.phase);
       if (coQuai) spawnQuaiTo(d.phase === 2 ? 'camap' : 'bocap', true, d.phase === 2 ? -1 : 1);
     }
-    if (stun) {
-      d.stagger = 1;
-      d.charging = m.remaining = 0;
-      m.sap = !m.vong;
-      m.cooldown = breathDelay(d.phase);
-      eventAt('dragonStagger', d);
-    }
+    if (stun) choangRong(d, m);
+  }
+
+  function choangRong(d, m) {
+    tatTia(d, m);
+    d.stagger = 1;
+    d.charging = m.remaining = 0;
+    m.sap = !m.vong;
+    m.cooldown = breathDelay(d.phase);
+    eventAt('dragonStagger', d);
   }
 
   /** Luon hinh so 8, lay da phun lua thi bay cham lai cho de ban loi. Phun xong hoac het choang thi luan phien: bay vong quanh nguoi choi roi quay ve truoc mat, hoac bo nhao lai gan. */
@@ -1126,7 +1279,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     m.bo = d.stagger > 0 ? 0 : Math.max(0, m.bo - dt);
     m.gan += ((m.bo > 0 ? Math.sin(m.bo / BO_NHAO * Math.PI) ** 2 : 0) - m.gan) * (1 - Math.exp(-8 * dt));
     const yaw = m.rong * Math.sin(m.bay);
-    const xa = tron(11 - 1.2 * (1 - Math.cos(m.bay * 0.7)), 7, m.gan);
+    const xa = tron(XA_RONG - 1.8 * (1 - Math.cos(m.bay * 0.7)), 7.4, m.gan);
     let x = xa * Math.sin(yaw), z = -xa * Math.cos(yaw), y = tron(CAO_RONG + 0.7 * Math.sin(m.bay * 2), 0.3, m.gan);
     if (m.vong) { // nhanh dan o 15% dau, cham dan o 25% cuoi
       m.vong = Math.min(1, m.vong + dt / kieu.vong * (d.stagger > 0 ? 0.35 : 1));
@@ -1152,6 +1305,14 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
       d.stagger = Math.max(0, d.stagger - dt / 1.6);
       return;
     }
+    if (d.charging && d.don === 2) {
+      if (tickTia(d, m, dt, 10, state.ban ? 30 : 18)) choangRong(d, m);
+      else if (!d.charging) {
+        m.cooldown = breathDelay(d.phase);
+        m.sap = true;
+      }
+      return;
+    }
     if (m.remaining) {
       m.interval -= dt;
       if (m.interval > 1e-9) return;
@@ -1164,6 +1325,11 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     } else {
       m.cooldown -= dt;
       if (m.cooldown <= 1e-9 && !m.vong && charging < (state.ban ? 3 : 2)) {
+        if (d.phase > 1 && m.luotTia++ % 2 === 0) { // noi gian thi xen ke tia laze va phun lua
+          moTia(d, m);
+          return;
+        }
+        d.don = 1;
         d.charging = 1e-9;
         m.duration = d.phase === 3 ? 2.2 : 2.7;
         m.weakDamage = 0;
@@ -1197,10 +1363,13 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     const lua = drone.type === 'dragon';
     let { x, y, z } = drone;
     if (lua) { // mieng rong o (0, 2.15, 2), nghieng theo than
-      ({ x, y, z } = diemRong(drone, 0, 2.15, 2, diem));
-      if (first) eventAt('dragonBreath', drone, { x, y, z });
+      ({ x, y, z } = diemRong(drone, ...MIENG.dragon, diem));
+      if (first) {
+        eventAt('dragonBreath', drone, { x, y, z });
+        eventAt('luaPhun', drone, { droneType: 'dragon', giay: 0.9 + 0.22 * drone.phase });
+      }
     } else eventAt('droneFire', drone);
-    bayDan({ x, y, z, damage: stats.damage, toc: (5.5 + Math.min(3, state.wave * 0.25)) * (lua ? 0.85 : 1), radius: lua ? 0.3 : 0.18, lua, spread });
+    bayDan({ x, y, z, damage: stats.damage, toc: (5.5 + Math.min(0.75, state.wave * 0.25)) * (lua ? 0.85 : 1), radius: lua ? 0.3 : 0.18, lua, spread });
   }
 
   /** Mot vien dan dich bay toi nguoi choi. lua: qua cau lua, spread: toe ra hai ben roi tu lai */
@@ -1277,6 +1446,13 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     while (toLich.length > 0 && quaiTong - quaiCon >= toLich[0].moc) {
       spawnQuaiTo(toLich.shift().type);
     }
+    if (doiLich.length) {
+      doiCho -= dt;
+      if (doiCho <= 0 && state.drones.length <= (doiCho < -16 ? 3 : 1)) {
+        spawnDoi(doiLich.shift());
+        doiCho = 2.2;
+      }
+    }
     quaiNghi -= dt;
     if (quaiCon > 0) {
       quaiCho -= dt;
@@ -1324,17 +1500,22 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
       }
       const stats = TYPES[drone.type];
       const speed = stats.speed * (1 + Math.min(0.85, (state.wave - 1) * 0.065));
-      const goc = quaiCon <= 0 && state.drones.length <= 2 ? GOC_CUOI : BAN[state.wave].goc * DEG; // toi mep thi quay lai, khong troi ra sau lung
-      if (Math.abs(motion.yaw) > goc) motion.direction = -Math.sign(motion.yaw);
-      motion.yaw += motion.direction * speed * dt * (drone.charging ? 0.45 : 1);
-      const sway = Math.sin(state.time * 0.9 + motion.phase);
-      const pitch = motion.pitch + sway * 4 * DEG;
-      motion.distance = Math.max(4, Math.min(14, motion.baseDistance + sway * 0.65));
       const oldX = drone.x, oldY = drone.y, oldZ = drone.z;
-      const horizontal = motion.distance * Math.cos(pitch);
-      drone.x = horizontal * Math.sin(motion.yaw);
-      drone.y = Math.max(SAN + 0.2 + drone.radius, motion.distance * Math.sin(pitch));
-      drone.z = -horizontal * Math.cos(motion.yaw);
+      if (motion.doi) {
+        choDoi(motion.doi, dt);
+        datQuai(drone, cho.yaw, Math.max(SAN + 0.2 + drone.radius, cho.y), cho.xa);
+      } else {
+        const goc = quaiCon <= 0 && state.drones.length <= 2 ? GOC_CUOI : BAN[state.wave].goc * DEG; // toi mep thi quay lai, khong troi ra sau lung
+        if (Math.abs(motion.yaw) > goc) motion.direction = -Math.sign(motion.yaw);
+        motion.yaw += motion.direction * speed * dt * (drone.charging ? 0.45 : 1);
+        const sway = Math.sin(state.time * 0.9 + motion.phase);
+        const pitch = motion.pitch + sway * 4 * DEG;
+        motion.distance = Math.max(4, Math.min(14, motion.baseDistance + 2.2 * Math.sin(state.time * 0.6 + motion.phase * 1.7)));
+        const horizontal = motion.distance * Math.cos(pitch);
+        drone.x = horizontal * Math.sin(motion.yaw);
+        drone.y = Math.max(SAN + 0.2 + drone.radius, motion.distance * Math.sin(pitch));
+        drone.z = -horizontal * Math.cos(motion.yaw);
+      }
       drone.vx = (drone.x - oldX) / dt;
       drone.vy = (drone.y - oldY) / dt;
       drone.vz = (drone.z - oldZ) / dt;

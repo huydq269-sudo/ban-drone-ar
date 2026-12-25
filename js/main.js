@@ -24,7 +24,7 @@ const BEST_DOI = 'ban-drone-ar.best-doi';
 const CHAM_KHI_CHON = 0.12; // tran chay cham con chung nay trong luc bang chon sung dang mo
 const query = new URLSearchParams(location.search);
 const dot = query.get('dot');
-const startWave = /^[1-3]$/.test(dot) ? Number(dot) : 1;
+const startWave = /^[1-5]$/.test(dot) ? Number(dot) : 1;
 
 function readBest(key) {
   try {
@@ -129,7 +129,7 @@ function boot() {
     let gan = null, xa = 8;
     if (state.phase === 'playing' && !state.dau) {
       for (const d of state.drones) {
-        const rong = d.type === 'dragon' || laTrum(d.type);
+        const rong = d.type === 'dragon' || (laTrum(d.type) && d.type !== 'droxme');
         if (d.dead || !(rong || laTo(d.type) || laQuai(d.type))) continue;
         const cach = Math.max(1, Math.hypot(d.x, d.y, d.z) - (rong ? 3 : laTo(d.type) ? 1.5 : 0)); // rong to, dap canh nghe tu xa hon
         if (cach < xa) { xa = cach; gan = d; }
@@ -176,6 +176,8 @@ function boot() {
       if (ev.type === 'shot' && ev.hit) vibrate(12);
       if (ev.type === 'no') vibrate(45);
       if (ev.type === 'dragonBreath') vibrate(65);
+      if (ev.type === 'tiaBan') vibrate(160);
+      if (ev.type === 'tiaTat') vibrate(70);
       if (ev.type === 'dragonPart') vibrate(85);
       if (ev.type === 'dragonPhase' || ev.type === 'trumGian') vibrate(110);
       if (ev.type === 'trumDen' || ev.type === 'trumChoang') vibrate(70);

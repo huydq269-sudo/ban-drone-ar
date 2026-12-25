@@ -993,12 +993,12 @@ export function createDroneManager(scene, kit) {
 
     if (e.type === 'boss' && !coKhien) {
       coKhien = true; khienQuay += dt * 0.28; _e.set(0, khienQuay, Math.sin(time * 0.65) * 0.07);
-      _p.set(d.x, d.y, d.z); khien.position.copy(_p); khien.quaternion.setFromEuler(_e); khien.scale.setScalar(tiLe * (1 + chop * 0.04));
+      _p.set(d.x, d.y, d.z); khien.position.copy(_p); khien.quaternion.setFromEuler(_e); khien.scale.setScalar(tiLe * 0.8 * (1 + chop * 0.04));
       materials.bossShieldPanelAdd.opacity = 0.72 + 0.12 * Math.sin(time * 3.8) + chop * 0.3; materials.bossShieldPanelEdge.opacity = 0.34 + chop * 0.4;
     }
-    // Thanh mau: trum luon hien, loai khac hien khi da dinh dan
+    // Thanh mau hien khi da dinh dan. Drox me co thanh mau to o dinh man hinh roi
     const hp = kep((d.hp ?? 1) / (d.maxHp || 1), 0, 1);
-    if (e.type === 'boss' || hp < 0.995) {
+    if (e.type !== 'boss' && hp < 0.995) {
       const rong = Math.max(r * 1.7, xa * 0.085), cao = Math.max(0.035, xa * 0.0085); _v.set(1, 0, 0).applyQuaternion(cam.quaternion);
       _p.set(d.x, d.y + khoi[e.type].hpY * tiLe + cao * 2, d.z).addScaledVector(_v, -rong * 0.5);
       dat(mauNen, TOI_DA, _m.compose(_p, cam.quaternion, _s.set(rong, cao, 1)), _c.set(0xffffff));

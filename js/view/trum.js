@@ -3,11 +3,11 @@ import { laTrum, TRUM } from '../core/game.js';
 import { O_TRUM, KHOP_TRUM } from './trum-khop.js';
 
 /**
- * Hai trum bay cua ban 1 va ban 2, ghep tu cac manh anh roi: than, dau, dau ha mieng, duoi, hai canh hai khuc, hai chan.
+ * Hai trum bay cua vong 1 va vong 4, ghep tu cac manh anh roi: than, dau, dau ha mieng, duoi, hai canh hai khuc, hai chan.
  * Manh nao cung la mot tam phang nam trong cay khop 3D nen canh dap, chan vuon ra truoc co xa gan that.
  * Ca con dung chung mot do sau (tam) de cac manh khong cat nhau, thu tu truoc sau theo `lop`.
  */
-const LOAI = Object.keys(TRUM), ANH = 2048, O = 512;
+const LOAI = ['daibang', 'sutu'], ANH = 2048, O = 512;
 const HUU = Math.PI * 2;
 /** nhip: lan dap canh moi giay. vai, khuyu: goc giua cua canh, vaiDap, khuyuDap: bien do dap. chan: goc xoe, co: chan gap ra sau luc bay */
 const DANG = {
@@ -201,6 +201,7 @@ export function createTrum(scene, kit = {}) {
     goc.visible = c.nhom.visible = true;
     s.tuoi += dt;
     goc.position.set(d.x, d.y, d.z);
+    goc.scale.setScalar(TRUM[d.type].to);
     goc.rotation.set(d.cui ?? 0, d.facing ?? 0, d.nghieng ?? 0);
     chung.tam.value.copy(goc.position);
     const k = 1 - Math.exp(-7 * dt), xa = Math.max(0.01, Math.hypot(d.x, d.z));
@@ -262,6 +263,8 @@ export function createTrum(scene, kit = {}) {
     else if (e.type === 'trumPhun') { s.ha = 0.95; s.xoe = 1; }
     else if (e.type === 'trumGian') { s.ha = 1.3; s.xoe = 1; }
     else if (e.type === 'trumGong' && e.don === 0) s.ha = 0.5;
+    else if (e.type === 'tiaBan') { s.ha = e.giay; s.xoe = 1; }
+    else if (e.type === 'tiaTat') s.ha = 0;
     else if (e.type === 'trumChoang') s.ha = 0;
   }
   function reset() {

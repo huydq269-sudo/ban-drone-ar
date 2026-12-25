@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TO_CUA_RONG } from '../core/game.js';
 import {
   bakePart,
   applyBoxUV,
@@ -2829,6 +2830,7 @@ export function createDragon(scene, kit) {
     const breathAmt = breathTimer > 0 ? Math.min(1, breathTimer / 0.12) : 0;
 
     root.position.set(x, y, z);
+    root.scale.setScalar(TO_CUA_RONG);
     root.rotation.set(cui, facing, d.nghieng || 0, 'YXZ');
     rig.position.set(0, introRem * 4.6, -introRem * 18.0);
     rig.rotation.set(introRem * 0.28, 0, 0);

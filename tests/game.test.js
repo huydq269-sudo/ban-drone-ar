@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { createGame, diemRong, hasTarget, khoCua, laQuai, laTo, laTrum, QUAI, QUAI_TO, SAN, SUNG, TAY_BE, TRUM } from '../js/core/game.js';
+import { createGame, diemRong, hasTarget, khoCua, laQuai, laTo, laTrum, QUAI, QUAI_TO, SAN, SUNG, TAY_BE, TO_CUA_RONG, TRUM } from '../js/core/game.js';
 
 function seeded() {
   let s = 0x98765432;
@@ -25,12 +25,12 @@ function aim(target) {
   return { x: target.x / length, y: target.y / length, z: target.z / length };
 }
 
-function runBot(game, targetWave) {
+function runBot(game, targetWave, toiDa = 180) {
   let elapsed = 0;
   let cooldown = 0;
   let maxChargers = 0;
   const history = [];
-  while (game.state.phase === 'playing' && game.state.wave < targetWave && elapsed < 180) {
+  while (game.state.phase === 'playing' && game.state.wave < targetWave && elapsed < toiDa) {
     if (cooldown <= 0 && !game.state.reloading && game.state.drones.length) {
       const target = game.state.drones.find(e => laQuai(e.type) && Math.hypot(e.x, e.z) < 5) ?? game.state.drones[0];
       game.fire(aim(target));
@@ -111,16 +111,16 @@ test('at most two drones charge at once, even with simultaneous cooldowns', () =
   assert.ok(chargeEvents > 2);
 });
 
-test('a simple aiming bot clears waves 1 and 2 with their winged bosses and meets the dragon', () => {
+test('a simple aiming bot clears waves 1 to 4 with their bosses and meets the dragon', () => {
   const game = newGame();
-  const { history, maxChargers } = runBot(game, 3);
-  assert.equal(game.state.wave, 3);
+  const { history, maxChargers } = runBot(game, 5, 420);
+  assert.equal(game.state.wave, 5);
   assert.equal(game.state.phase, 'playing');
-  assert.deepEqual(history.filter(ev => ev.type === 'waveClear').map(ev => ev.wave), [1, 2]);
-  assert.equal(history.filter(ev => ev.type === 'quaiLen').length, 20 + 30 + 2 + 2); // moi trum goi them hai con khi noi gian
-  assert.equal(game.state.kills, 20 + 30 + 2 + 2 + 3 + 4 + 2 + 1 + 2); // them 1 camap ban 1, 1 camap + 1 bocap ban 2
-  assert.deepEqual(history.filter(ev => ev.type === 'toDen').map(ev => ev.droneType), ['camap', 'camap', 'bocap']);
-  assert.deepEqual(history.filter(ev => ev.type === 'trumDen').map(ev => ev.droneType), ['daibang', 'sutu']);
+  assert.deepEqual(history.filter(ev => ev.type === 'waveClear').map(ev => ev.wave), [1, 2, 3, 4]);
+  assert.equal(history.filter(ev => ev.type === 'quaiLen').length, 20 + 0 + 24 + 26 + 2 * 3); // moi trum co canh goi them hai con khi noi gian
+  assert.equal(game.state.kills, 76 + 3 + (5 + 6 + 6 + 5) + 3 + 3 + 4); // quai, drone vong 1, bon doi hinh vong 2, drone drox me goi, 3 quai to, 4 trum
+  assert.deepEqual(history.filter(ev => ev.type === 'toDen').map(ev => ev.droneType), ['bocap', 'camap', 'camap']);
+  assert.deepEqual(history.filter(ev => ev.type === 'trumDen').map(ev => ev.droneType), ['daibang', 'droxme', 'bocapchua', 'sutu']);
   assert.ok(game.state.drones.some(e => e.type === 'dragon'));
   assert.ok(maxChargers <= 2);
 });
@@ -130,7 +130,7 @@ const gocCao = (d) => Math.atan2(d.y, Math.hypot(d.x, d.z)) * 180 / Math.PI;
 const gocNgang = (d) => Math.abs(Math.atan2(d.x, -d.z)) * 180 / Math.PI;
 
 test('nothing flies high enough to strain the neck, and slow players never lose a target behind them', () => {
-  for (const wave of [1, 2]) for (let hat = 0; hat < 4; hat++) {
+  for (const wave of [1, 2, 3, 4]) for (let hat = 0; hat < 4; hat++) {
     const nguon = seeded();
     for (let i = 0; i < hat * 3; i++) nguon();
     const game = createGame({ rng: nguon });
@@ -145,7 +145,7 @@ test('nothing flies high enough to strain the neck, and slow players never lose 
     }
     // Con lai mot con: tu dat ve truoc mat
     if (wave > 1) continue;
-    for (let i = 0; i < 4000 && game.state.kills < 23; i++) { // 3 drone, 20 quai va 1 camap, chua lai con cuoi
+    for (let i = 0; i < 4000 && game.state.kills < 22; i++) { // 3 drone va 20 quai, chua lai con cuoi
       game.state.hp = 100;
       game.state.ammo = game.state.magSize;
       if (game.state.drones[0]) game.fire(aim(game.state.drones[0]));
@@ -175,14 +175,14 @@ function gapTrum(wave, hat = 0) {
   return { game, trum: game.state.drones.find(e => laTrum(e.type)), truoc: game.drainEvents() };
 }
 
-test('winged bosses arrive only after the wave is clean, fly smoothly and use both attacks', () => {
-  for (const [wave, loai] of [[1, 'daibang'], [2, 'sutu']]) {
+test('bosses arrive only after the wave is clean, fly smoothly near and far, and use all their attacks', () => {
+  for (const [wave, loai] of [[1, 'daibang'], [2, 'droxme'], [3, 'bocapchua'], [4, 'sutu']]) {
     const { game, trum, truoc } = gapTrum(wave);
     assert.equal(trum?.type, loai);
     assert.equal(game.state.drones.length, 1);
     assert.ok(!truoc.some(ev => ev.type === 'waveClear'));
     const don = [], mat = [];
-    let last = null, sau = 0, gan = 99, trai = 0, phai = 0;
+    let last = null, sau = 0, gan = 99, trai = 0, phai = 0, luonGan = 99, luonXa = 0;
     for (let i = 0; i < 1200; i++) {
       game.state.hp = 100;
       game.step(0.05);
@@ -192,26 +192,31 @@ test('winged bosses arrive only after the wave is clean, fly smoothly and use bo
       assert.ok(xa > 1.9 && xa < 17.1, loai + ' xa ' + xa);
       if (last) assert.ok(Math.hypot(trum.x - last[0], trum.y - last[1], trum.z - last[2]) < 0.75, loai + ' nhay coc');
       last = [trum.x, trum.y, trum.z];
+      if (i > 80 && !trum.charging) { luonGan = Math.min(luonGan, xa); luonXa = Math.max(luonXa, xa); }
+      if (i > 200 && game.state.drones.length > 1) game.state.drones.length = 1;
       if (trum.z > 0.5) sau++;
-      if (trum.charging && trum.don === 1) assert.ok(trum.z < -3, loai + ' ban tu sau lung');
+      if (trum.charging && trum.don > 0) assert.ok(trum.z < -3, loai + ' ban tu sau lung');
       if (trum.x < -2) trai++; else if (trum.x > 2) phai++;
       gan = Math.min(gan, xa);
       for (const ev of game.drainEvents()) {
         if (ev.type === 'trumGong') don.push(ev.don);
+        if (ev.type === 'tiaNap') don.push(2);
         if (ev.type === 'playerHit') mat.push(ev.damage);
       }
     }
-    assert.ok(don.length >= 6 && don.includes(0) && don.includes(1), loai + ' don ' + don);
+    assert.ok(don.length >= 6, loai + ' don ' + don);
+    assert.deepEqual([...new Set(don)].sort(), [...TRUM[loai].don].sort(), loai + ' don ' + don);
     for (let i = 1; i < don.length; i++) assert.notEqual(don[i], don[i - 1]);
-    assert.ok(mat.includes(TRUM[loai].lao) && mat.includes(TRUM[loai].phun), loai + ' mat mau ' + mat);
-    assert.ok(gan < 2.5, loai + ' lao toi ' + gan);
+    for (const [so, ten] of [[0, 'lao'], [1, 'phun'], [2, 'tia']]) if (TRUM[loai].don.includes(so)) assert.ok(mat.includes(TRUM[loai][ten]), `${loai} ${ten} mat mau ${mat}`);
+    if (TRUM[loai].don.includes(0)) assert.ok(gan < 3, loai + ' lao toi ' + gan);
+    assert.ok(luonGan < 7.6 && luonXa > 10, `${loai} luon tu ${luonGan} den ${luonXa}`);
     assert.ok(trai > 40 && phai > 40, loai + ' luon hai ben ' + trai + ' ' + phai);
     assert.equal(sau, 0, loai + ' vong sau lung ' + sau);
   }
 });
 
-test('winged bosses: core hurts most, breaking the charge stuns, half health enrages, death clears the wave', () => {
-  for (const wave of [1, 2]) {
+test('bosses: core hurts most, breaking the charge stuns, half health enrages, death clears the wave', () => {
+  for (const wave of [1, 2, 3, 4]) {
     const { game, trum } = gapTrum(wave), loai = trum.type;
     const loi = () => aim(diemRong(trum, 0, 0, 0.15, {}));
     const banToi = (huong) => { game.state.ammo = game.state.magSize; game.step(0.05); game.fire(huong()); return game.drainEvents(); };
@@ -251,14 +256,75 @@ test('winged bosses: core hurts most, breaking the charge stuns, half health enr
   }
 });
 
-test('winged monsters hover around the player, never touch the floor, and dive in to bite one at a time', () => {
+test('laser: always fires after the warning, sweeps both players once, and is cut by enough core damage', () => {
+  for (const cat of [false, true]) {
+    const { game, trum } = gapTrum(2);
+    const loi = () => aim(diemRong(trum, 0, 0, 0.15, {}));
+    const evs = [];
+    let nap = 0;
+    for (let i = 0; i < 1200 && !evs.some(e => e.type === 'tiaTat' || (e.type === 'tiaBan' && !trum.charging)); i++) {
+      game.state.hp = 100;
+      game.state.drones.length = 1;
+      game.state.bolts.length = 0;
+      game.step(0.05);
+      evs.push(...game.drainEvents());
+      if (trum.don === 2 && trum.charging) {
+        nap++;
+        if (cat && nap < 9) { trum.hp = trum.maxHp; game.state.ammo = game.state.magSize; game.fire(loi()); evs.push(...game.drainEvents()); }
+      }
+      if (evs.some(e => e.type === 'tiaBan') && !trum.charging) break;
+    }
+    assert.equal(evs.filter(e => e.type === 'tiaNap').length, 1);
+    assert.equal(evs.filter(e => e.type === 'tiaBan').length, 1); // nap du mau tu som van thay tia ban ra
+    assert.equal(evs.filter(e => e.type === 'tiaTat').length, cat ? 1 : 0);
+    assert.equal(trum.stagger > 0, cat);
+    assert.equal(evs.filter(e => e.type === 'playerHit' && e.damage === TRUM.droxme.tia).length, cat ? 0 : 1);
+  }
+  const hai = createGame({ rng: seeded() });
+  hai.start({ wave: 2, haiNguoi: true });
+  let trung = 0;
+  for (let i = 0; i < 6000 && !trung; i++) {
+    hai.state.hp = hai.state.ban.hp = 100;
+    const d = hai.state.drones[0];
+    if (d && !laTrum(d.type)) { hai.state.ammo = 20; hai.fire(aim(d)); }
+    hai.step(0.05);
+    trung = hai.drainEvents().filter(e => e.type === 'playerHit' && e.damage === TRUM.droxme.tia).length;
+  }
+  assert.equal(trung, 2);
+});
+
+test('drone wave: four formations, no monsters, each formation stays together while flying near and far', () => {
   const game = createGame({ rng: seeded() });
   game.start({ wave: 2 });
-  let bites = 0, most = 0, nearest = 99, hovering = 0, sideways = 0, behind = 0;
+  const doi = [], xa = [];
+  let rong = 0;
+  for (let i = 0; i < 4000 && !game.state.drones.some(d => laTrum(d.type)); i++) {
+    game.state.hp = 100;
+    const d = game.state.drones[0];
+    if (d && i % 40 === 0) { game.state.ammo = 20; game.fire(aim(d)); }
+    game.step(0.05);
+    for (const ev of game.drainEvents()) { if (ev.type === 'portalMo') doi.push(ev.doiHinh); assert.notEqual(ev.type, 'quaiLen'); }
+    if (game.state.drones.length > 3) {
+      const goc = game.state.drones.map(e => Math.atan2(e.x, -e.z));
+      rong = Math.max(rong, Math.max(...goc) - Math.min(...goc));
+      xa.push(Math.hypot(game.state.drones[0].x, game.state.drones[0].z));
+    }
+  }
+  assert.deepEqual(doi, ['V', 'ran', 'vong', 'V']);
+  assert.ok(Math.min(...xa) < 6 && Math.max(...xa) > 10, `${Math.min(...xa)} den ${Math.max(...xa)}`);
+  assert.ok(rong < 1.7, `doi hinh rong ${rong}`);
+  assert.ok(game.state.drones.some(d => d.type === 'droxme'));
+});
+
+test('winged monsters hover around the player, never touch the floor, and dive in to bite one at a time', () => {
+  for (const [wave, loai] of [[3, ['bocanh', 'ong']], [4, ['doi', 'rongcon']]]) {
+  const game = createGame({ rng: seeded() });
+  game.start({ wave });
+  let bites = 0, most = 0, nearest = 99, hovering = 0, sideways = 0, behind = 0, ganNhat = 99, xaNhat = 0;
   const seen = new Set(), before = new Map();
   for (let i = 0; i < 1200 && game.state.phase === 'playing'; i++) {
     game.state.hp = 100;
-    if (i === 600) game.state.drones.splice(0); // don lop dau de con bocanh (thu bay trong hang) kip ra
+    if (i % 400 === 399) game.state.drones.splice(0); // don lop cu cho lop moi ra
     game.step(0.05);
     const flying = game.state.drones.filter(e => laQuai(e.type));
     most = Math.max(most, flying.length);
@@ -268,19 +334,21 @@ test('winged monsters hover around the player, never touch the floor, and dive i
       const away = Math.hypot(e.x, e.z), last = before.get(e.id);
       assert.ok(e.y - e.radius > SAN + 0.1 && e.y < 3.5, e.type + ' cao ' + e.y);
       assert.ok(away > 1.1 && away < 12.9, e.type + ' xa ' + away);
-      if (last) assert.ok(Math.hypot(e.x - last[0], e.y - last[1], e.z - last[2]) < 0.9, e.type + ' nhay coc'); // bay lien mach, khong nhay hinh
+      if (last) assert.ok(Math.hypot(e.x - last[0], e.y - last[1], e.z - last[2]) < 1.15, e.type + ' nhay coc'); // bay lien mach, khong nhay hinh; ong lach ngang nhanh nhat 20 m/s
       before.set(e.id, [e.x, e.y, e.z]);
       nearest = Math.min(nearest, away);
       if (e.z > 1.5) behind++; // vot qua vai roi vong sau lung
-      if (away > 3.8 && away < 6.4 && !e.charging) { hovering++; sideways += Math.hypot(e.vx, e.vy); }
+      if (away > 3.8 && away < 9.6 && !e.charging) { ganNhat = Math.min(ganNhat, away); xaNhat = Math.max(xaNhat, away); hovering++; sideways += Math.hypot(e.vx, e.vy); }
     }
     bites += game.drainEvents().filter(ev => ev.type === 'quaiCan').length;
   }
-  assert.equal(most, 6);
-  assert.deepEqual([...seen].sort(), ['bocanh', 'doi', 'ong', 'rongcon']);
+  assert.equal(most, 5);
+  assert.deepEqual([...seen].sort(), loai);
+  assert.ok(xaNhat - ganNhat > 3, `${loai} chi luon tu ${ganNhat} den ${xaNhat}`);
   assert.ok(nearest < 1.6 && bites > 5, nearest + ' va ' + bites);
   assert.ok(behind > 40, 'sau lung ' + behind);
   assert.ok(hovering > 1000 && sideways / hovering > 0.3, hovering + ' luon ' + sideways / hovering);
+  }
 });
 
 test('a wave is not cleared while monsters are still to come, and none appear when switched off', () => {
@@ -369,7 +437,7 @@ test('cannon: the blast reaches 2 metres around the impact and no further', () =
 
 test('dragon wave keeps sending small monsters until the dragon falls', () => {
   const game = createGame({ rng: seeded() });
-  game.start({ wave: 3 });
+  game.start({ wave: 5 });
   let came = 0;
   for (let i = 0; i < 400; i++) {
     game.state.hp = 100;
@@ -446,12 +514,15 @@ test('a bolt in front of a drone can be shot down', () => {
 
 function dragonGame(rng = seeded()) {
   const game = createGame({ rng, coQuai: false });
-  game.start({ wave: 3 });
+  game.start({ wave: 5 });
   game.doiSung('truong');
   return game;
 }
 
-function point(d, x, y, z) {
+function point(d, x, y, z) { // x, y, z theo hinh goc, rong da phong to
+  x *= TO_CUA_RONG;
+  y *= TO_CUA_RONG;
+  z *= TO_CUA_RONG;
   const c = Math.cos(d.facing), s = Math.sin(d.facing), r = d.nghieng, p = d.cui;
   const X = x*Math.cos(r) - y*Math.sin(r), Y = x*Math.sin(r) + y*Math.cos(r);
   const cao = Y*Math.cos(p) - z*Math.sin(p), truoc = Y*Math.sin(p) + z*Math.cos(p);
@@ -491,18 +562,18 @@ function simulate(game) {
 
 test('wave selection, restart and normal progression to the final wave', () => {
   const g = newGame();
-  for (const wave of [0, 4, 1.5, '3']) {
+  for (const wave of [0, 6, 1.5, '3']) {
     g.start({ wave });
     assert.equal(g.state.wave, 1);
   }
-  g.start({ wave: 2 });
-  runBot(g, 3);
+  g.start({ wave: 4 });
+  runBot(g, 5);
   assert.equal(g.state.drones[0].type, 'dragon');
-  g.start({ wave: 3 });
-  assert.deepEqual(g.drainEvents(), [{ type: 'waveStart', wave: 3, boss: true, dragon: true }]);
+  g.start({ wave: 5 });
+  assert.deepEqual(g.drainEvents(), [{ type: 'waveStart', wave: 5, boss: true, dragon: true }]);
   assert.deepEqual(g.state.drones.map(d => d.type), ['dragon', 'scout', 'scout']);
   const d = g.state.drones[0];
-  assert.deepEqual([d.x, d.z], [0, -11]);
+  assert.deepEqual([d.x, d.z], [0, -12.2]);
   g.step(1.7);
   assert.ok(Math.abs(d.x) < 0.01, 'dung yen trong luc sa xuong');
   g.step(2);
@@ -529,11 +600,11 @@ test('dragon flies: wide weave, circles around at shoulder height both ways, bre
     if (d.charging > 0.6) hover = Math.max(hover, Math.hypot(d.vx, d.vy, d.vz));
     if (d.z > 0) { sau ??= { luc: state.time, ben: Math.sign(lech) }; xaSau = Math.max(xaSau, d.z); }
     else if (sau) { loops.push({ ben: sau.ben, lau: state.time - sau.luc }); sau = null; }
-    if (g.drainEvents().some(e => e.type === 'dragonBreath')) breaths++;
+    if (g.drainEvents().some(e => e.type === 'dragonBreath' || e.type === 'tiaBan')) breaths++;
     last = yaw;
   }
   assert.ok(right * deg > 40 && right * deg < 50, `luon toi ${right * deg} do`);
-  assert.ok(low > -0.35 && near > 4.5, `thap ${low}, gan ${near}`);
+  assert.ok(low > -0.6 && near > 4.5, `thap ${low}, gan ${near}`);
   assert.ok(dinh < 16 && high * deg < 25, `bay cao ${dinh} do, cui ${high * deg} do`);
   assert.ok(loops.length >= 3 && loops.some(v => v.ben > 0) && loops.some(v => v.ben < 0), JSON.stringify(loops));
   assert.ok(loops.every(v => v.lau < 4.5) && xaSau > 5, `o sau lung ${JSON.stringify(loops)}, xa ${xaSau}`);
@@ -569,7 +640,7 @@ test('rotated zones use exact surfaces and highest multiplier, including a grazi
     assert.equal(hit.crit, dmg >= 2);
     assert.equal(d.hp, hp - dmg);
     const center = point(d, x, part === 'body' ? -0.1 : y, z);
-    assert.ok(Math.abs(Math.hypot(hit.x-center.x, hit.y-center.y, hit.z-center.z) - r) < 1e-8);
+    assert.ok(Math.abs(Math.hypot(hit.x-center.x, hit.y-center.y, hit.z-center.z) - r * TO_CUA_RONG) < 1e-8);
     const shot = events.find(e => e.type === 'shot');
     for (const axis of ['x','y','z']) assert.equal(hit[axis], shot[axis]);
   }
@@ -656,7 +727,7 @@ for (const phase of [1, 2, 3]) {
     assert.ok(events.some(e => e.type === 'dragonCharge'));
     assert.ok(!events.some(e => e.type === 'droneCharge'));
     const breath = events.find(e => e.type === 'dragonBreath');
-    const mouth = point(d, 0, 2.15, 2);
+    const mouth = point(d, -0.25, 2, 2);
     for (const axis of ['x','y','z']) assert.ok(Math.abs(breath[axis] - mouth[axis]) < 1e-9);
     for (let i = 1; i < phase + 2; i++) {
       g.step(0.21);
@@ -726,13 +797,13 @@ test('dragon death clears threats, locks combat and wins exactly once after 2.6 
   g.step(10);
   assert.equal(state.phase, 'over');
   assert.equal(state.won, true);
-  assert.equal(state.wave, 3);
+  assert.equal(state.wave, 5);
   const events = g.drainEvents();
   assert.equal(events.at(-2).droneType, 'dragon');
   assert.deepEqual(events.filter(e => e.type === 'gameOver'), [
     { type: 'gameOver', won: true, score: 10000, best: 10000, newBest: true },
   ]);
-  g.start({ wave: 3 });
+  g.start({ wave: 5 });
   assert.equal(state.won, false);
   g.step(90);
   assert.equal(g.drainEvents().at(-1).won, false);
@@ -760,7 +831,7 @@ test('main routes start and restart, guards storage, pans and vibrates on dragon
     length() { return Math.hypot(this.x, this.y, this.z); }
   }
   for (const [search, wave] of [['',1], ['?dot=1',1], ['?dot=2',2], ['?dot=3',3],
-    ['?dot=4',1], ['?dot=10',1], ['?dot=2.5',1], ['?dot=3x',1], ['?dot=0',1]]) {
+    ['?dot=5',5], ['?dot=6',1], ['?dot=10',1], ['?dot=2.5',1], ['?dot=3x',1], ['?dot=0',1]]) {
     const handlers = {}, writes = [], vibrations = [], pans = [];
     const game = newGame();
     let over, frame;
@@ -799,10 +870,10 @@ test('main routes start and restart, guards storage, pans and vibrates on dragon
     assert.equal(game.state.sung, 'set'); // doi be thi ve canh tay cua be moi
     game.drainEvents = () => [
       ...['dragonBreath','dragonPart','dragonPhase'].map(type => ({ type, x: 3, y: 0, z: -4 })),
-      { type: 'gameOver', won: wave === 3 },
+      { type: 'gameOver', won: wave === 5 },
     ];
     frame(1);
-    assert.equal(over.won, wave === 3);
+    assert.equal(over.won, wave === 5);
     assert.equal(vibrations.length, 3);
     assert.deepEqual(pans, [0.6,0.6,0.6]);
     assert.deepEqual(writes, wave === 1 ? [['ban-drone-ar.best','20']] : []);
@@ -817,7 +888,7 @@ test('main routes start and restart, guards storage, pans and vibrates on dragon
 
 test('new match starts with machine gun and solo dragon has 300 hp', () => {
   const game = createGame();
-  game.start({ wave: 3 });
+  game.start({ wave: 5 });
   assert.equal(game.state.drones.find(d => d.type === 'dragon').maxHp, 300);
   assert.equal(game.state.sung, 'may');
   assert.equal(game.state.ammo, 50);
@@ -828,7 +899,7 @@ test('new match starts with machine gun and solo dragon has 300 hp', () => {
 });
 
 test('portal wave spawns 2-4 monster groups at 6-7.5 m keeping totals and low flight', () => {
-  for (const [wave, expectedTotal] of [[1, 20], [2, 30]]) {
+  for (const [wave, expectedTotal] of [[1, 20], [3, 24], [4, 26]]) {
     const game = createGame({ rng: seeded() });
     game.start({ wave });
     const portals = [], spawned = [];
@@ -859,14 +930,16 @@ test('portal wave spawns 2-4 monster groups at 6-7.5 m keeping totals and low fl
 test('species behaviors: bocanh biggest tank, close cruise, ong dart, rongcon ember, quaiVut, sung tag', () => {
   assert.ok(QUAI.bocanh.radius > QUAI.rongcon.radius && QUAI.rongcon.radius > QUAI.ong.radius && QUAI.ong.radius > QUAI.doi.radius);
   assert.ok(QUAI.doi.radius <= 0.28 && QUAI.bocanh.radius <= 0.48); // Huy che ban 0.33/0.54 to qua
-  const game = createGame({ rng: seeded() });
-  game.start({ wave: 2 });
-  game.doiSung('lua');
+  let game;
   let ongShot = 0, rongBao = 0, rongBan = 0, swoops = 0;
   const minDistByType = {};
+  for (const wave of [3, 4]) {
+  game = createGame({ rng: seeded() });
+  game.start({ wave });
+  game.doiSung('lua');
   for (let i = 0; i < 1600; i++) {
     game.state.hp = 100;
-    if (i === 500) game.state.drones.splice(0);
+    if (i % 500 === 499 && i < 1100) game.state.drones.splice(0);
     game.step(0.05);
     for (const d of game.state.drones) {
       if (!laQuai(d.type)) continue;
@@ -879,6 +952,7 @@ test('species behaviors: bocanh biggest tank, close cruise, ong dart, rongcon em
       if (ev.type === 'quaiPhun' && ev.giaiDoan === 'ban') rongBan++;
       if (ev.type === 'quaiVut') swoops++;
     }
+  }
   }
   assert.ok(ongShot >= 1, `ong shot ${ongShot}`);
   assert.ok(rongBao >= 1 && rongBan >= 1, `rongcon ${rongBao}/${rongBan}`);
@@ -897,13 +971,13 @@ test('species behaviors: bocanh biggest tank, close cruise, ong dart, rongcon em
   }
 });
 
-test('casual child bot clears waves 1 and 2 reliably', () => {
+test('casual child bot clears waves 1 to 4 reliably', () => {
   for (const hat of [3, 17, 42]) {
     const r = (() => { let s = hat * 1234567; return () => ((s = (Math.imul(1664525, s) + 1013904223) >>> 0) / 4294967296); })();
     const game = createGame({ rng: r });
     game.start({ wave: 1 });
     let t = 0, cd = 0;
-    while (game.state.phase === 'playing' && game.state.wave < 3 && t < 200) {
+    while (game.state.phase === 'playing' && game.state.wave < 5 && t < 500) {
       cd -= 0.05;
       if (cd <= 0 && !game.state.reloading && game.state.drones.length) {
         const tgt = game.state.bolts[0] ?? game.state.drones.find(d => laQuai(d.type)) ?? game.state.drones[0];
@@ -918,7 +992,7 @@ test('casual child bot clears waves 1 and 2 reliably', () => {
       t += 0.05;
     }
     assert.equal(game.state.phase, 'playing', `hat ${hat} thua o ban ${game.state.wave}`);
-    assert.equal(game.state.wave, 3, `hat ${hat} chi toi ban ${game.state.wave}`);
+    assert.equal(game.state.wave, 5, `hat ${hat} chi toi ban ${game.state.wave}`);
   }
 });
 
@@ -945,24 +1019,25 @@ test('mid-boss spawn counts per wave (solo and co-op), HP x1.3, lower small-mons
     }
     return { spawned, maxQuaiWhenTo, waveBreak: game.state.waveBreak, hasTo: game.state.drones.some(d => laTo(d.type)) };
   };
-  const s1 = runCounts(false, 1), c1 = runCounts(true, 1);
-  assert.deepEqual(s1.spawned.map(x => x.type), ['camap']);
+  const s1 = runCounts(false, 4), c1 = runCounts(true, 4);
+  assert.deepEqual(runCounts(false, 1).spawned, []);
+  assert.deepEqual(s1.spawned.map(x => x.type), ['camap', 'camap']);
   assert.equal(s1.spawned[0].maxHp, QUAI_TO.camap.hp);
-  assert.ok(s1.maxQuaiWhenTo <= 3, `solo cap during mid-boss ${s1.maxQuaiWhenTo}`);
-  assert.deepEqual(c1.spawned.map(x => x.type), ['camap', 'camap']);
+  assert.ok(s1.maxQuaiWhenTo <= 4, `solo cap during mid-boss ${s1.maxQuaiWhenTo}`);
+  assert.deepEqual(c1.spawned.map(x => x.type), ['camap', 'camap', 'camap', 'camap']);
   assert.equal(c1.spawned[0].maxHp, Math.round(QUAI_TO.camap.hp * 1.3));
-  assert.ok(c1.maxQuaiWhenTo <= 6, `co-op cap during mid-boss ${c1.maxQuaiWhenTo}`);
+  assert.ok(c1.maxQuaiWhenTo <= 8, `co-op cap during mid-boss ${c1.maxQuaiWhenTo}`);
 
-  const s2 = runCounts(false, 2), c2 = runCounts(true, 2);
-  assert.deepEqual(s2.spawned.map(x => x.type), ['camap', 'bocap']);
-  assert.equal(s2.spawned[1].maxHp, QUAI_TO.bocap.hp);
-  assert.deepEqual(c2.spawned.map(x => x.type), ['camap', 'camap', 'bocap', 'bocap']);
-  assert.equal(c2.spawned[2].maxHp, Math.round(QUAI_TO.bocap.hp * 1.3));
+  const s2 = runCounts(false, 3), c2 = runCounts(true, 3);
+  assert.deepEqual(s2.spawned.map(x => x.type), ['bocap']);
+  assert.equal(s2.spawned[0].maxHp, QUAI_TO.bocap.hp);
+  assert.deepEqual(c2.spawned.map(x => x.type), ['bocap', 'bocap']);
+  assert.equal(c2.spawned[1].maxHp, Math.round(QUAI_TO.bocap.hp * 1.3));
   if (s1.hasTo) assert.equal(s1.waveBreak, 0);
 
-  // Wave 3: dragon phase 2 spawns camap, phase 3 spawns bocap
+  // Wave 5: dragon phase 2 spawns camap, phase 3 spawns bocap
   const g3 = createGame({ rng: seeded() });
-  g3.start({ wave: 3 });
+  g3.start({ wave: 5 });
   const dr = g3.state.drones.find(d => d.type === 'dragon');
   dr.hp = Math.ceil(dr.maxHp * 0.66) + 1;
   g3.fire(aim(point(dr, 0, -0.8, 0)));
@@ -973,7 +1048,7 @@ test('mid-boss spawn counts per wave (solo and co-op), HP x1.3, lower small-mons
 });
 
 test('mid-bosses stay below 14 degrees elevation over 200 seconds and never go behind player', () => {
-  for (const wave of [1, 2]) {
+  for (const wave of [3, 4]) {
     const game = createGame({ rng: seeded() });
     game.start({ wave });
     // Release enough small monsters to bring both mid-bosses out
@@ -993,13 +1068,12 @@ test('mid-bosses stay below 14 degrees elevation over 200 seconds and never go b
         assert.ok(d.z < -0.5, `${d.type} vong sau lung z=${d.z}`);
       }
     }
-    assert.ok(seen.has('camap'));
-    if (wave === 2) assert.ok(seen.has('bocap'));
+    assert.deepEqual([...seen], [wave === 3 ? 'bocap' : 'camap']);
   }
 });
 
 test('mid-boss weak hit stagger cancels charge (toChoang), bocap fires 3 shootable bolts, kill heals +8', () => {
-  for (const [wave, want] of [[1, 'camap'], [2, 'bocap']]) {
+  for (const [wave, want] of [[4, 'camap'], [3, 'bocap']]) {
     const game = createGame({ rng: seeded() });
     game.start({ wave });
     game.doiSung('truong');
@@ -1063,14 +1137,14 @@ test('mid-boss weak hit stagger cancels charge (toChoang), bocap fires 3 shootab
   }
 });
 
-test('slow player (0.5s per shot, 60% hit rate) clears waves 1 and 2 with starter gauntlets', () => {
+test('slow player (0.5s per shot, 60% hit rate) clears waves 1 to 4 with starter gauntlets', () => {
   for (const gun of [TAY_BE.xanh, TAY_BE.do]) {
     const r = seeded();
     const game = createGame({ rng: r });
     game.start({ wave: 1 });
     game.doiSung(gun);
     let t = 0, cd = 0, shots = 0;
-    while (game.state.phase === 'playing' && game.state.wave < 3 && t < 420) {
+    while (game.state.phase === 'playing' && game.state.wave < 5 && t < 900) {
       cd -= 0.05;
       if (cd <= 0 && !game.state.reloading && game.state.drones.length) {
         const tgt = game.state.bolts[0] ?? game.state.drones.find(d => laQuai(d.type)) ?? game.state.drones[0];
@@ -1086,6 +1160,6 @@ test('slow player (0.5s per shot, 60% hit rate) clears waves 1 and 2 with starte
       t += 0.05;
     }
     assert.equal(game.state.phase, 'playing', `${gun}: nguoi tay cham thua o ban ${game.state.wave}`);
-    assert.equal(game.state.wave, 3, `${gun}: nguoi tay cham chi toi ban ${game.state.wave}`);
+    assert.equal(game.state.wave, 5, `${gun}: nguoi tay cham chi toi ban ${game.state.wave}`);
   }
 });

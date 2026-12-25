@@ -9,6 +9,7 @@ import { createQuai } from './quai.js';
 import { createDoiThu } from './doi-thu.js';
 import { createChuong } from './chuong.js';
 import { createTrum } from './trum.js';
+import { createTiaTrum } from './tia-trum.js';
 import { createQuaiTo } from './quai-to.js';
 import { laQuai, laTo, laTrum } from '../core/game.js';
 
@@ -47,7 +48,7 @@ export function createView(canvas) {
   kit.vetCanh = fx.spawnWingTrail;
   kit.chayRoi = fx.spawnChayRoi;
   kit.noCuoi = (x, y, z, loai, dayLui) => { fx.spawnQuaiNo(x, y, z, loai); if (dayLui) fx.spawnHitSparks(x, y, z, 1.15); };
-  const longThan = createDragon(scene, kit), dangBay = new Map(), dongDoi = createDongDoi(scene, kit), quai = createQuai(scene, kit), trum = createTrum(scene, kit), quaiTo = createQuaiTo(scene, kit), dsQuai = [], dsTo = [], chuong = createChuong(scene, kit, { no: fx.spawnNo }); let rongChet = 0, rungVut = 0, rungPha = 0;
+  const longThan = createDragon(scene, kit), dangBay = new Map(), dongDoi = createDongDoi(scene, kit), quai = createQuai(scene, kit), trum = createTrum(scene, kit), quaiTo = createQuaiTo(scene, kit), tiaTrum = createTiaTrum(scene, kit), dsQuai = [], dsTo = [], chuong = createChuong(scene, kit, { no: fx.spawnNo }); let rongChet = 0, rungVut = 0, rungPha = 0;
   let sanSang = false, dau = 0, elapsed = 0, aspect = 1, rong = 360, cao = 640, fovGoc = RONG, zoom = 0;
 
   function datFov(menu) {
@@ -90,17 +91,18 @@ export function createView(canvas) {
     for (const d of (menu ? null : state.drones) ?? []) {
       if (!d || d.dead) continue;
       if (d.type === 'dragon') { rong3 = d; continue; }
-      if (laTrum(d.type)) { trum3 = d; continue; }
-      if (laTo(d.type)) { dsTo.push(d); continue; }
+      if (laTo(d.type) || d.type === 'bocapchua') { dsTo.push(d); continue; }
       if (laQuai(d.type)) { dsQuai.push(d); continue; }
-      let e = dangBay.get(d.id); if (!e) dangBay.set(d.id, e = dan.acquire(d.type));
+      if (laTrum(d.type) && d.type !== 'droxme') { trum3 = d; continue; }
+      let e = dangBay.get(d.id); if (!e) dangBay.set(d.id, e = dan.acquire(d.type === 'droxme' ? 'boss' : d.type)); // drox me: than drone trum, phong to theo radius
       e.syncStamp = dau; dan.updateEntry(e, d, dt, elapsed);
     }
     for (const [id, e] of dangBay) if (e.syncStamp !== dau) dangBay.delete(id);
     dan.commit(); trum.update(trum3, camera, dt, elapsed); quaiTo.update(dsTo, camera, dt, elapsed); quai.update(dsQuai, camera, dt, elapsed);
     if (rong3) longThan.update(rong3, camera, dt, elapsed); else if (rongChet > 0 && !menu) { rongChet -= dt; longThan.update(null, camera, dt, elapsed); } else if (longThan.root.visible) longThan.hide();
-    fx.nhanRong(rong3, dt);
+    fx.nhanRong(rong3, dt); tiaTrum.update(dt, menu ? null : state.drones, camera);
     fx.syncBolts(menu ? null : state.bolts, dt, camera); if (state) gun.update(state, dt, camera); chuong.update(dt); fx.update(dt); dongDoi.update(dt, menu ? null : state?.ban ?? null, camera); veKhien(dt, menu);
+    if (tiaTrum.rung > 0.02) rungVut = Math.max(rungVut, Math.min(1, tiaTrum.rung * 1.1)); // tia laze quet qua thi man hinh rung theo
     if (rungVut > 0) {
       rungVut = Math.max(0, rungVut - dt / 0.22);
       rungPha += dt * 68;
@@ -133,7 +135,7 @@ export function createView(canvas) {
   }
 
   function handleEvent(ev) {
-    if (!ev?.type) return; const co = Number.isFinite(ev.x); longThan.handleEvent(ev); trum.handleEvent(ev); quaiTo.handleEvent(ev); quai.handleEvent(ev);
+    if (!ev?.type) return; const co = Number.isFinite(ev.x); longThan.handleEvent(ev); trum.handleEvent(ev); quaiTo.handleEvent(ev); quai.handleEvent(ev); tiaTrum.handleEvent(ev);
     switch (ev.type) {
       case 'shot': gun.triggerShot(ev); if (co) { gun.getMuzzleWorldPosition(_nong); if (ev.sung === 'set') { chuong.set(_nong, ev.x, ev.y, ev.z, ev.lan ?? (ev.hit ? [] : null)); if (ev.hit) fx.spawnSet(ev.x, ev.y, ev.z, ev.lan); break; } if (ev.sung === 'lua') break; /* cau lua ve o su kien 'no' ngay sau */ fx.spawnTracer(_nong, ev.x, ev.y, ev.z, Boolean(ev.hit), ev.sung === 'phao'); for (const [x, y, z] of ev.vien ?? []) fx.spawnTracer(_nong, x, y, z, false); } break;
       case 'no': if (co && ev.sung === 'lua' && !ev.ban) { gun.getMuzzleWorldPosition(_nong); chuong.lua(_nong, ev.x, ev.y, ev.z, ev.tam ?? 2.4); } else if (co) fx.spawnNo(ev.x, ev.y, ev.z, ev.tam); break;
@@ -157,7 +159,7 @@ export function createView(canvas) {
     }
   }
 
-  function reset() { dangBay.clear(); rongChet = 0; rungVut = 0; rungPha = 0; camera.position.set(0, 0, 0); longThan.hide(); fx.reset(); chuong.reset(); gun.reset(); dongDoi.reset(); trum.reset(); quaiTo.reset(); quai.reset(); dichMan = null; doiThu?.reset(); }
+  function reset() { dangBay.clear(); rongChet = 0; rungVut = 0; rungPha = 0; camera.position.set(0, 0, 0); longThan.hide(); fx.reset(); chuong.reset(); gun.reset(); dongDoi.reset(); trum.reset(); quaiTo.reset(); quai.reset(); tiaTrum.reset(); dichMan = null; doiThu?.reset(); }
   const info = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, pixelRatio: renderer.getPixelRatio() });
 
   // Lop trong suot hai mat: ve mot luot. Mac dinh three.js ve hai luot va dich lai shader moi khung hinh

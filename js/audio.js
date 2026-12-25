@@ -2324,8 +2324,297 @@ export function createAudio() {
     canh.canh.g.setTargetAtTime(la === 'canh' ? to * 0.75 : 0, now, 0.05);
     canh.ong.g.setTargetAtTime(la === 'ong' ? to * 0.34 : 0, now, 0.05);
     if (!loai) return;
-    canh[la].src.playbackRate.setTargetAtTime(NHIP_CANH[loai] * (1 - clamp(roi / 45, -0.2, 0.2)), now, 0.06);
+    canh[la].src.playbackRate.setTargetAtTime((NHIP_CANH[loai] ?? 1) * (1 - clamp(roi / 45, -0.2, 0.2)), now, 0.06);
     if (canh.lech) canh.lech.pan.setTargetAtTime(clamp(pan, -1, 1), now, 0.04);
+  }
+
+  // Tieng tia laze (nap / ban / dut) va luong lua phun cua trum
+  const TIA_PITCH = { bocapchua: 1.1, daibang: 1.16, droxme: 1.04, sutu: 0.96, dragon: 0.86 };
+  let tiaVoice = null;
+
+  /** Tieng keu rieng cua tung trum. Drox me va bo cap chua dung tieng gam co san, doi do cao cho ra may moc va ra con trung */
+  const KEU = { droxme: ['dragonCharge', 0.72], bocapchua: ['keu-sutu', 1.5] };
+  function keuTrum(type, out, { rate = 1, ...them }) {
+    const [ten, cao] = KEU[type] ?? ['keu-' + type, 1];
+    playBuffer(ensureDragonBuffer(ten), out, { rate: rate * cao, ...them });
+  }
+
+  function stopTiaVoice(fadeSec = 0.025) {
+    if (!tiaVoice || !ctx) return;
+    const v = tiaVoice;
+    tiaVoice = null;
+    const now = ctx.currentTime;
+    const tStop = now + Math.max(0.01, fadeSec);
+    for (let i = 0; i < v.gains.length; i++) {
+      const g = v.gains[i];
+      try {
+        g.gain.cancelScheduledValues(now);
+        g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), now);
+        g.gain.exponentialRampToValueAtTime(0.0001, tStop);
+      } catch (_) {}
+    }
+    for (let i = 0; i < v.nodes.length; i++) {
+      try {
+        v.nodes[i].stop(tStop + 0.015);
+      } catch (_) {}
+    }
+  }
+
+  function playTiaNap(out, giay, droneType) {
+    stopTiaVoice(0.02);
+    const dur = clamp(Number.isFinite(giay) && giay > 0.1 ? giay : 1.5, 0.2, 6);
+    const pitch = TIA_PITCH[droneType] ?? 1.0;
+    const maxF = ctx.sampleRate * 0.44;
+    const t0 = ctx.currentTime;
+    const t1 = t0 + dur;
+
+    const envGain = ctx.createGain();
+    envGain.gain.setValueAtTime(0.0001, t0);
+    envGain.gain.linearRampToValueAtTime(0.06, t0 + Math.min(0.05, dur * 0.15));
+    envGain.gain.exponentialRampToValueAtTime(1.0, Math.max(t0 + 0.08, t1 - 0.04));
+    envGain.gain.exponentialRampToValueAtTime(0.0001, t1);
+    envGain.connect(out);
+
+    const tremGain = ctx.createGain();
+    tremGain.gain.setValueAtTime(0.84, t0);
+    tremGain.connect(envGain);
+
+    const lfo = ctx.createOscillator();
+    const lfoDepth = ctx.createGain();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(5, t0);
+    lfo.frequency.exponentialRampToValueAtTime(24, t1);
+    lfoDepth.gain.setValueAtTime(0.16, t0);
+    lfo.connect(lfoDepth);
+    lfoDepth.connect(tremGain.gain);
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(clamp(540 * pitch, 60, maxF), t0);
+    lp.frequency.exponentialRampToValueAtTime(clamp(3600 * pitch, 120, maxF), t1);
+    lp.connect(tremGain);
+
+    const osc1 = ctx.createOscillator();
+    const g1 = ctx.createGain();
+    osc1.type = 'sawtooth';
+    osc1.frequency.setValueAtTime(clamp(170 * pitch, 40, maxF), t0);
+    osc1.frequency.exponentialRampToValueAtTime(clamp(1280 * pitch, 80, maxF), t1);
+    g1.gain.setValueAtTime(0.14, t0);
+    osc1.connect(g1);
+    g1.connect(lp);
+
+    const osc2 = ctx.createOscillator();
+    const g2 = ctx.createGain();
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(clamp(340 * pitch, 40, maxF), t0);
+    osc2.frequency.exponentialRampToValueAtTime(clamp(2160 * pitch, 80, maxF), t1);
+    g2.gain.setValueAtTime(0.11, t0);
+    osc2.connect(g2);
+    g2.connect(tremGain);
+
+    const nodes = [osc1, osc2, lfo];
+    if (noiseBuffer) {
+      const nSrc = ctx.createBufferSource();
+      nSrc.buffer = noiseBuffer;
+      nSrc.loop = true;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 2.2;
+      bp.frequency.setValueAtTime(clamp(440, 60, maxF), t0);
+      bp.frequency.exponentialRampToValueAtTime(clamp(2750, 120, maxF), t1);
+      const gn = ctx.createGain();
+      gn.gain.setValueAtTime(0.20, t0);
+      nSrc.connect(bp);
+      bp.connect(gn);
+      gn.connect(envGain);
+      nSrc.start(t0, Math.random() * 0.5);
+      nSrc.stop(t1 + 0.02);
+      nodes.push(nSrc);
+    }
+
+    osc1.start(t0);
+    osc2.start(t0);
+    lfo.start(t0);
+    osc1.stop(t1 + 0.02);
+    osc2.stop(t1 + 0.02);
+    lfo.stop(t1 + 0.02);
+
+    const voice = { nodes, gains: [envGain] };
+    tiaVoice = voice;
+    osc1.onended = () => {
+      if (tiaVoice === voice) tiaVoice = null;
+    };
+  }
+
+  function playTiaBan(out, giay, droneType) {
+    stopTiaVoice(0.015);
+    const dur = clamp(Number.isFinite(giay) && giay > 0.1 ? giay : 1.6, 0.2, 6);
+    const pitch = TIA_PITCH[droneType] ?? 1.0;
+    const maxF = ctx.sampleRate * 0.44;
+    const t0 = ctx.currentTime;
+    const tMid = t0 + dur * 0.5;
+    const t1 = t0 + dur;
+
+    // Tieng no mo dau
+    playBuffer(ensureExplosionBuffer(), out, { rate: 0.80, gain: 0.58 });
+    playTone(out, 'sine', 162, 36, 0.26, 0.50, 0, 0);
+    playNoise(out, 3200, 880, 1.1, 0.14, 0.34, 0);
+
+    // Tieng tia ren day, tram va rung, to nhat o giua (tMid), dung duoc giua chung
+    const envGain = ctx.createGain();
+    envGain.gain.setValueAtTime(0.0001, t0);
+    envGain.gain.linearRampToValueAtTime(0.56, t0 + Math.min(0.04, dur * 0.12));
+    envGain.gain.linearRampToValueAtTime(1.0, tMid);
+    envGain.gain.linearRampToValueAtTime(0.52, Math.max(tMid + 0.02, t1 - 0.07));
+    envGain.gain.exponentialRampToValueAtTime(0.0001, t1);
+    envGain.connect(out);
+
+    const tremGain = ctx.createGain();
+    tremGain.gain.setValueAtTime(0.80, t0);
+    tremGain.connect(envGain);
+
+    const lfo = ctx.createOscillator();
+    const lfoDepth = ctx.createGain();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(28, t0);
+    lfo.frequency.linearRampToValueAtTime(36, tMid);
+    lfo.frequency.linearRampToValueAtTime(24, t1);
+    lfoDepth.gain.setValueAtTime(0.22, t0);
+    lfo.connect(lfoDepth);
+    lfoDepth.connect(tremGain.gain);
+
+    const beamLp = ctx.createBiquadFilter();
+    beamLp.type = 'lowpass';
+    beamLp.Q.value = 1.4;
+    beamLp.frequency.setValueAtTime(clamp(1150 * pitch, 120, maxF), t0);
+    beamLp.frequency.exponentialRampToValueAtTime(clamp(2600 * pitch, 240, maxF), tMid);
+    beamLp.frequency.exponentialRampToValueAtTime(clamp(1050 * pitch, 120, maxF), t1);
+    beamLp.connect(tremGain);
+
+    const oscSub = ctx.createOscillator();
+    const gSub = ctx.createGain();
+    oscSub.type = 'sawtooth';
+    oscSub.frequency.setValueAtTime(clamp(72 * pitch, 36, maxF), t0);
+    oscSub.frequency.linearRampToValueAtTime(clamp(82 * pitch, 40, maxF), tMid);
+    oscSub.frequency.linearRampToValueAtTime(clamp(68 * pitch, 36, maxF), t1);
+    gSub.gain.setValueAtTime(0.28, t0);
+    oscSub.connect(gSub);
+    gSub.connect(beamLp);
+
+    const oscMid = ctx.createOscillator();
+    const gMid = ctx.createGain();
+    oscMid.type = 'sawtooth';
+    oscMid.frequency.setValueAtTime(clamp(146 * pitch, 60, maxF), t0);
+    oscMid.frequency.linearRampToValueAtTime(clamp(166 * pitch, 70, maxF), tMid);
+    oscMid.frequency.linearRampToValueAtTime(clamp(138 * pitch, 60, maxF), t1);
+    gMid.gain.setValueAtTime(0.22, t0);
+    oscMid.connect(gMid);
+    gMid.connect(beamLp);
+
+    const oscHi = ctx.createOscillator();
+    const gHi = ctx.createGain();
+    oscHi.type = 'triangle';
+    oscHi.frequency.setValueAtTime(clamp(290 * pitch, 120, maxF), t0);
+    oscHi.frequency.linearRampToValueAtTime(clamp(334 * pitch, 140, maxF), tMid);
+    oscHi.frequency.linearRampToValueAtTime(clamp(274 * pitch, 120, maxF), t1);
+    gHi.gain.setValueAtTime(0.14, t0);
+    oscHi.connect(gHi);
+    gHi.connect(beamLp);
+
+    const nodes = [oscSub, oscMid, oscHi, lfo];
+    if (noiseBuffer) {
+      const nSrc = ctx.createBufferSource();
+      nSrc.buffer = noiseBuffer;
+      nSrc.loop = true;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 1.0;
+      bp.frequency.setValueAtTime(clamp(880, 120, maxF), t0);
+      bp.frequency.exponentialRampToValueAtTime(clamp(2400, 240, maxF), tMid);
+      bp.frequency.exponentialRampToValueAtTime(clamp(780, 120, maxF), t1);
+      const gn = ctx.createGain();
+      gn.gain.setValueAtTime(0.40, t0);
+      nSrc.connect(bp);
+      bp.connect(gn);
+      gn.connect(tremGain);
+      nSrc.start(t0, Math.random() * 0.5);
+      nSrc.stop(t1 + 0.02);
+      nodes.push(nSrc);
+    }
+
+    oscSub.start(t0);
+    oscMid.start(t0);
+    oscHi.start(t0);
+    lfo.start(t0);
+    oscSub.stop(t1 + 0.02);
+    oscMid.stop(t1 + 0.02);
+    oscHi.stop(t1 + 0.02);
+    lfo.stop(t1 + 0.02);
+
+    const voice = { nodes, gains: [envGain] };
+    tiaVoice = voice;
+    oscSub.onended = () => {
+      if (tiaVoice === voice) tiaVoice = null;
+    };
+  }
+
+  function playTiaTat(out) {
+    stopTiaVoice(0.025);
+    playNoise(out, 2800, 420, 1.3, 0.22, 0.34, 0);
+    playTone(out, 'sawtooth', 420, 72, 0.16, 0.12, 0, 1400);
+    playTone(out, 'sine', 960, 210, 0.14, 0.07, 0.01, 0);
+  }
+
+  function playLuaPhun(out, giay) {
+    const dur = clamp(Number.isFinite(giay) && giay > 0.1 ? giay : 1.1, 0.2, 5);
+    const maxF = ctx.sampleRate * 0.44;
+    const t0 = ctx.currentTime;
+    const t1 = t0 + dur;
+
+    // Tieng phut lua ban dau + nen gam tram
+    playBuffer(ensureCueBuffer('lua0'), out, { rate: 0.80, gain: 0.48 });
+    playTone(out, 'sine', 132, 48, Math.min(0.45, dur * 0.45), 0.32, 0, 0);
+    playTone(out, 'sawtooth', 108, 56, dur, 0.15, 0, 360);
+    playNoise(out, 2500, 1150, 1.1, Math.min(0.85, dur * 0.82), 0.16, 0.03);
+
+    if (noiseBuffer) {
+      const nSrc = ctx.createBufferSource();
+      nSrc.buffer = noiseBuffer;
+      nSrc.loop = true;
+
+      const tRise = t0 + Math.min(0.14, dur * 0.2);
+      const tHold = t0 + Math.max(dur * 0.25, dur - Math.min(0.22, dur * 0.25));
+
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 0.85;
+      bp.frequency.setValueAtTime(clamp(380, 80, maxF), t0);
+      bp.frequency.exponentialRampToValueAtTime(clamp(1320, 120, maxF), tRise);
+      bp.frequency.exponentialRampToValueAtTime(clamp(880, 120, maxF), tHold);
+      bp.frequency.exponentialRampToValueAtTime(clamp(300, 80, maxF), t1);
+
+      const flutter = ctx.createOscillator();
+      const flutterDepth = ctx.createGain();
+      flutter.type = 'sine';
+      flutter.frequency.setValueAtTime(11, t0);
+      flutterDepth.gain.setValueAtTime(180, t0);
+      flutter.connect(flutterDepth);
+      flutterDepth.connect(bp.frequency);
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.56, t0 + Math.min(0.06, dur * 0.15));
+      g.gain.linearRampToValueAtTime(0.50, tHold);
+      g.gain.exponentialRampToValueAtTime(0.0001, t1);
+
+      nSrc.connect(bp);
+      bp.connect(g);
+      g.connect(out);
+      nSrc.start(t0, Math.random() * 0.5);
+      flutter.start(t0);
+      nSrc.stop(t1 + 0.02);
+      flutter.stop(t1 + 0.02);
+    }
   }
 
   function handleEvent(ev, pan = 0) {
@@ -2516,11 +2805,11 @@ export function createAudio() {
       }
 
       case 'trumDen':
-        playBuffer(ensureDragonBuffer('keu-' + ev.droneType), masterGain, { gain: 0.5, delay: 0.35 });
+        keuTrum(ev.droneType, masterGain, { gain: 0.5, delay: 0.35 });
         break;
       case 'trumGong':
         playBuffer(ensureDragonBuffer('dragonCharge'), out, { rate: ev.don === 0 ? 1 : 1.28, gain: 0.5 });
-        if (ev.don === 0) playBuffer(ensureDragonBuffer('keu-' + ev.droneType), out, { rate: 1.08, gain: 0.45 });
+        if (ev.don === 0) keuTrum(ev.droneType, out, { rate: 1.08, gain: 0.45 });
         break;
       case 'trumPhun':
         if (ev.droneType === 'sutu') playBuffer(ensureDragonBuffer('keu-sutu'), out, { rate: 1.18, gain: 0.55 });
@@ -2533,7 +2822,19 @@ export function createAudio() {
         playBuffer(ensureDragonBuffer('dragonStagger'), out, { rate: 1.15, gain: 0.6 });
         break;
       case 'trumGian':
-        playBuffer(ensureDragonBuffer('keu-' + ev.droneType), masterGain, { rate: 0.9, gain: 0.46 });
+        keuTrum(ev.droneType, masterGain, { rate: 0.9, gain: 0.46 });
+        break;
+      case 'tiaNap':
+        playTiaNap(out, ev.giay, ev.droneType);
+        break;
+      case 'tiaBan':
+        playTiaBan(out, ev.giay, ev.droneType);
+        break;
+      case 'tiaTat':
+        playTiaTat(out);
+        break;
+      case 'luaPhun':
+        playLuaPhun(out, ev.giay);
         break;
       case 'toDen':
         playTone(masterGain, 'sawtooth', ev.droneType === 'camap' ? 140 : 190, 95, 0.38, 0.18, 0, 820);

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { laTo, QUAI_TO } from '../core/game.js';
+import { laTo, QUAI_TO, TRUM } from '../core/game.js';
 import { O_TO, KHOP_TO } from './quai-to-khop.js';
 
 /**
@@ -9,6 +9,7 @@ import { O_TO, KHOP_TO } from './quai-to-khop.js';
  */
 const LOAI = Object.keys(QUAI_TO);
 const ANH = 2048, O = 512, HUU = Math.PI * 2;
+const CHUA = 'bocapchua', laCua = (type) => laTo(type) || type === CHUA; // trum vong 3 la con bo cap phong to
 const MAX_CON = 4, MAX_MANH = MAX_CON * 9, MAX_QUANG = MAX_CON * 3, MAX_MAU = MAX_CON * 2;
 
 const DANG = {
@@ -239,7 +240,7 @@ export function createQuaiTo(scene, kit = {}) {
 
   // Pool 4 o quai to (co the dong thoi ve con song + xac dang roi)
   const slots = Array.from({ length: MAX_CON }, () => ({
-    id: null, loai: null, stamp: 0, tuoi: 0, phase: 0, x: 0, y: 0, z: 0, facing: 0, cui: 0, nghieng: 0,
+    id: null, loai: null, chua: false, to: 1, stamp: 0, tuoi: 0, phase: 0, x: 0, y: 0, z: 0, facing: 0, cui: 0, nghieng: 0,
     hp: 1, maxHp: 1, ngang: 0, hit: 0, ha: 0, lay: 0, lao: 0, gong: 0, choang: 0, banT: 0, flash: 0,
     chet: 0, chetT: 0, chetY: 0,
   }));
@@ -255,7 +256,7 @@ export function createQuaiTo(scene, kit = {}) {
     for (let i = 0; i < MAX_CON; i++) if (slots[i].id === null && !slots[i].chet) { s = slots[i]; break; }
     if (!s) s = slots[0];
     Object.assign(s, {
-      id: d.id, loai: d.type, tuoi: 0, phase: Math.random() * HUU, x: d.x, y: d.y, z: d.z,
+      id: d.id, loai: d.type === CHUA ? 'bocap' : d.type, chua: d.type === CHUA, to: d.type === CHUA ? TRUM[CHUA].to : 1, tuoi: 0, phase: Math.random() * HUU, x: d.x, y: d.y, z: d.z,
       facing: d.facing ?? 0, cui: d.cui ?? 0, nghieng: d.nghieng ?? 0, hp: d.hp, maxHp: d.maxHp,
       ngang: 0, hit: 0, ha: 0, lay: 0, lao: 0, gong: 0, choang: 0, banT: 0, flash: 0, chet: 0, chetT: 0, chetY: d.y,
     });
@@ -313,7 +314,7 @@ export function createQuaiTo(scene, kit = {}) {
   function ghiQuang(s, wx, wy, wz, scale, lop, r, g, b, sang, mo, ran, camera) {
     if (iQuang >= MAX_QUANG || sang <= 0.005 || mo <= 0.01) return;
     _pos.set(wx, wy, wz);
-    _scl.set(scale, scale, 1);
+    _scl.set(scale * s.to, scale * s.to, 1);
     _mPart.compose(_pos, camera.quaternion, _scl);
     meshQuang.setMatrixAt(iQuang, _mPart);
     const i3 = iQuang * 3, i4 = iQuang * 4;
@@ -325,7 +326,7 @@ export function createQuaiTo(scene, kit = {}) {
   }
 
   function ghiThanhMau(s, camera) {
-    if (s.chet || s.hp >= s.maxHp || s.maxHp <= 0 || iMau + 1 >= MAX_MAU) return;
+    if (s.chua || s.chet || s.hp >= s.maxHp || s.maxHp <= 0 || iMau + 1 >= MAX_MAU) return;
     const k = KHOP_TO[s.loai];
     const barY = s.y + (k.dau?.gan?.[1] ?? 0.1) + (k.dau?.to ?? 0.5) * 0.72 + 0.18;
     const w = 0.86, h = 0.085, pct = kep(s.hp / s.maxHp);
@@ -377,7 +378,7 @@ export function createQuaiTo(scene, kit = {}) {
     const cr = _colTmp.r, cg = _colTmp.g, cb = _colTmp.b;
 
     // Goc than
-    _mRoot.copy(datLocal(s.x, s.y, s.z, s.cui, s.facing, s.nghieng, 1, 1, 1, 'YXZ'));
+    _mRoot.copy(datLocal(s.x, s.y, s.z, s.cui, s.facing, s.nghieng, s.to, s.to, s.to, 'YXZ'));
     _mThan.copy(_mRoot).multiply(datLocal(0, -0.03 * song - 0.03 * s.choang, 0, -0.14 * s.lay + 0.12 * s.lao, swim, 0.05 * Math.sin(time * 9) * s.choang + 0.04 * s.hit * Math.sin(s.hit * 14)));
 
     // 1. Duoi (bocap: goc o duoi, vuon len tren dau, quat ve phia truoc khi ban)
@@ -425,7 +426,7 @@ export function createQuaiTo(scene, kit = {}) {
       const ran = nap > 0.04 ? 1 - ((time * 1.8) % 1) : 1;
       ghiQuang(s, _mThan.elements[12], _mThan.elements[13], _mThan.elements[14] + 0.05, g.loiTo * (0.85 + 0.5 * nap), 7, cr, cg, cb, loiS, mo, ran, camera);
       if (moMieng && !s.chet) {
-        ghiQuang(s, _mPart.elements[12], _mPart.elements[13] + g.hongY, _mPart.elements[14] + 0.08, 0.2, 9, _mauHong.r, _mauHong.g, _mauHong.b, 0.08 + 0.14 * nap, mo, 1, camera);
+        ghiQuang(s, _mPart.elements[12], _mPart.elements[13] + g.hongY * s.to, _mPart.elements[14] + 0.08, 0.2, 9, _mauHong.r, _mauHong.g, _mauHong.b, 0.08 + 0.14 * nap, mo, 1, camera);
       }
       if (g.kim && !s.chet && (s.gong > 0.05 || s.banT > 0.05)) {
         const kimS = 0.16 + 0.42 * Math.max(s.gong, s.banT);
@@ -443,7 +444,7 @@ export function createQuaiTo(scene, kit = {}) {
     if (ds) {
       for (let i = 0; i < ds.length; i++) {
         const d = ds[i];
-        if (!d || d.dead || !laTo(d.type)) continue;
+        if (!d || d.dead || !laCua(d.type)) continue;
         const s = acquire(d);
         s.stamp = dau;
         s.tuoi += dt;
@@ -457,7 +458,8 @@ export function createQuaiTo(scene, kit = {}) {
         const k = 1 - Math.exp(-7 * dt);
         const ngang = ((d.vx || 0) * Math.cos(s.facing) - (d.vz || 0) * Math.sin(s.facing)) / 4;
         s.ngang += k * (Math.tanh(ngang) - s.ngang);
-        const camap = d.type === 'camap';
+        const camap = d.type === 'camap' || (s.chua && d.don === 0); // don lao vao nguoi choi
+        if (s.chua && d.don === 2) s.banT = Math.max(s.banT, d.charging); // tia laze phong ra tu kim: duoi quat toi truoc roi giu nguyen
         s.lay += k * ((d.charging > 0 && (!camap || d.charging < 0.55) ? em(d.charging * 2.4) : 0) - s.lay);
         s.lao += (1 - Math.exp((camap && d.charging >= 0.55 ? -12 : -5) * dt)) * ((camap && d.charging >= 0.55 ? 1 : 0) - s.lao);
         s.gong += (1 - Math.exp(-8 * dt)) * ((d.charging > 0 ? em(d.charging) * 0.9 + 0.1 : 0) - s.gong);
@@ -501,7 +503,7 @@ export function createQuaiTo(scene, kit = {}) {
 
   function handleEvent(e) {
     if (!e?.type) return;
-    if (e.type === 'droneDown' && laTo(e.droneType)) {
+    if (e.type === 'droneDown' && laCua(e.droneType)) {
       const s = findById(e.id);
       if (s) { s.chet = 1; s.chetT = 0; s.chetY = s.y; }
       return;
@@ -509,10 +511,11 @@ export function createQuaiTo(scene, kit = {}) {
     const s = findById(e.id);
     if (!s) return;
     if (e.type === 'droneHit') s.hit = e.crit ? 1 : 0.6;
-    else if (e.type === 'toGong') s.ha = 0.55;
-    else if (e.type === 'toBan') { s.banT = 1; s.ha = 0.4; }
-    else if (e.type === 'toCan') s.ha = 0.65;
-    else if (e.type === 'toChoang') { s.ha = 0; s.banT = 0; }
+    else if (e.type === 'toGong' || e.type === 'trumGong' || e.type === 'tiaNap') s.ha = 0.55;
+    else if (e.type === 'toBan' || e.type === 'trumPhun' || e.type === 'droneFire' || e.type === 'tiaBan') { s.banT = 1; s.ha = 0.4; }
+    else if (e.type === 'toCan' || e.type === 'trumCan') s.ha = 0.65;
+    else if (e.type === 'trumGian') s.ha = 1.2;
+    else if (e.type === 'toChoang' || e.type === 'trumChoang') { s.ha = 0; s.banT = 0; }
   }
 
   function reset() {

@@ -116,7 +116,7 @@
           <img id="hud-hero-img" src="./assets/anh-hung-xanh.webp" alt="" decoding="async">
         </div>
         <div class="hud-stats-col">
-          <div class="wave-title">Bàn <span id="hud-wave">1</span></div>
+          <div class="wave-title">Vòng <span id="hud-wave">1/5</span></div>
           <div class="stat-block" id="hud-hp-plate">
             <div class="stat-row"><span>Giáp:</span> <strong id="hud-hp">100</strong></div>
             <div class="slim-bar"><div class="slim-bar-fill" id="hud-hp-fill"></div></div>
@@ -149,10 +149,10 @@
       <!-- Thông báo bàn / nghỉ giữa hai bàn -->
       <div class="hud-banner-wrap" aria-live="polite">
         <div id="wave-banner" class="wave-banner" hidden>
-          <strong class="wave-banner-title" id="wave-banner-title">BÀN 1</strong>
+          <strong class="wave-banner-title" id="wave-banner-title">VÒNG 1</strong>
           <span class="wave-banner-sub" id="wave-banner-sub" hidden></span>
         </div>
-        <div id="wave-break-pill" class="wave-break-pill" hidden>Bàn mới sau 3s</div>
+        <div id="wave-break-pill" class="wave-break-pill" hidden>Vòng mới sau 3s</div>
       </div>
 
       <!-- Tâm ngắm: vòng gọn, nét nào cũng có viền tối lót dưới để nền sáng vẫn rõ. Trúng tầm thì đổi màu cả vòng -->
@@ -192,7 +192,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14M14.5 4.5L18 8l-3.500 3.500M20 16H6M9.500 12.500L6 16l3.500 3.500"/></svg>
         <span>ĐỔI SÚNG</span>
       </button>
-      <!-- Cut-in hợp lực khi vào Bàn 3 (trùm rồng) -->
+      <!-- Cut-in hợp lực khi vào vòng 5 (trùm rồng) -->
       <div id="boss-cutin" class="boss-cutin" aria-hidden="true" hidden>
         <div class="cutin-strip cutin-strip-xanh">
           <img src="./assets/anh-hung-xanh.webp" alt="" decoding="async">
@@ -217,7 +217,7 @@
         <h2 class="modal-title">TẠM DỪNG</h2>
         <div class="modal-mini-stats">
           <div>
-            <span class="label-quiet">Bàn</span>
+            <span class="label-quiet">Vòng</span>
             <strong id="pause-wave">1</strong>
           </div>
           <div>
@@ -253,7 +253,7 @@
             <strong id="over-best">0</strong>
           </div>
           <div class="over-cell">
-            <span class="label-quiet">Tới bàn</span>
+            <span class="label-quiet">Tới vòng</span>
             <strong id="over-wave">1</strong>
           </div>
           <div class="over-cell">

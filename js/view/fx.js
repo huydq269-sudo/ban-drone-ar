@@ -3,7 +3,7 @@ import { beveledBox, bakePart, mergeGeometries } from './geom.js';
 import { diemRong, laTrum } from '../core/game.js';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4(), _c = new THREE.Color(), _z = new THREE.Vector3(0, 0, 1), _goc = new THREE.Vector3(), _d4 = new THREE.Quaternion();
-const MAU = { scout: '#ff4fd0', gunner: '#ff8a2e', tank: '#ffbe3a', boss: '#ff4038', dragon: '#ff7a1e', daibang: '#4aa8ff', sutu: '#ffb52e' };
+const MAU = { scout: '#ff4fd0', gunner: '#ff8a2e', tank: '#ffbe3a', boss: '#ff4038', dragon: '#ff7a1e', daibang: '#4aa8ff', sutu: '#ffb52e', droxme: '#ff4038', bocapchua: '#ff8a24' };
 const ngau = (a, b) => a + Math.random() * (b - a);
 
 /** Hieu ung: tia plasma, dan dich, tia lua kim loai, manh giap roi, vong xung kich, diem noi. Tat ca cap san, khong tao moi khi choi. */
