@@ -75,6 +75,9 @@ const BAN = {
   3: { bay: [], quai: Infinity, cungLuc: 3, nhip: 2.4, goc: 42, cao: [-0.8, -0.2], loai: ['doi', 'rongcon', 'doi', 'ong'] },
 };
 
+/** Hai nguoi choi chung thi nhan them bao nhieu lan: tong so quai, so con cung luc, toc do ra. Drone va dan goi them van nhan 1,5 */
+const HAI = { quai: 2.2, cungLuc: 2, nhip: 2 };
+
 const TYPES = {
   scout: { hp: 1, radius: 0.42, speed: 0.16, charge: 2.1, damage: 5, points: 100 },
   gunner: { hp: 2, radius: 0.56, speed: 0.12, charge: 1.8, damage: 7, points: 180 },
@@ -320,7 +323,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
   }
 
   const soQuai = () => { let n = 0; for (const d of state.drones) if (laQuai(d.type)) n++; return n; };
-  const dong = (n) => (state.ban ? Math.round(n * 1.5) : n);
+  const dong = (n, he = 1.5) => (state.ban ? Math.round(n * he) : n);
 
   function escorts(phase) {
     const bay = () => state.drones.length - soQuai();
@@ -335,7 +338,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
   }
 
   function spawnDotQuai() {
-    const ban = BAN[state.wave], trong = dong(ban.cungLuc) - soQuai();
+    const ban = BAN[state.wave], trong = dong(ban.cungLuc, HAI.cungLuc) - soQuai();
     if (trong <= 0 || quaiCon <= 0) return 0;
     const maxNhom = Math.min(4, trong, quaiCon);
     const nhom = maxNhom <= 1 ? maxNhom : Math.min(maxNhom, 2 + Math.floor(rng() * (maxNhom - 1 + 0.99)));
@@ -688,7 +691,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     trumRa = false;
     const wave = state.wave;
     const ban = BAN[wave];
-    quaiCon = !coQuai ? 0 : ban.quai === Infinity ? Infinity : dong(ban.quai);
+    quaiCon = !coQuai ? 0 : ban.quai === Infinity ? Infinity : dong(ban.quai, HAI.quai);
     quaiCho = 0.9;
     quaiThu = 0;
     quaiNghi = 1.5;
@@ -1091,12 +1094,12 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     if (quaiCon > 0) {
       quaiCho -= dt;
       if (quaiCho <= 0) {
-        const trong = dong(BAN[state.wave].cungLuc) - soQuai();
+        const trong = dong(BAN[state.wave].cungLuc, HAI.cungLuc) - soQuai();
         if (trong === 1 && quaiCon > 1 && soQuai() > 1) {
           quaiCho = 0.25;
         } else if (trong > 0) {
           const nhom = spawnDotQuai();
-          quaiCho = Math.max(1.4, BAN[state.wave].nhip * (0.85 + 0.35 * nhom) * (0.85 + rng() * 0.3)) / (state.ban ? 1.4 : 1);
+          quaiCho = Math.max(1.4, BAN[state.wave].nhip * (0.85 + 0.35 * nhom) * (0.85 + rng() * 0.3)) / (state.ban ? HAI.nhip : 1);
         }
       }
     }

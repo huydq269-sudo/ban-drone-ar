@@ -296,8 +296,20 @@ strong { font-variant-numeric: tabular-nums; }
 .game-title-doi { display: block; margin-bottom: 0.14em; font-size: 0.5em; letter-spacing: 0.3em; text-indent: 0.3em; }
 .menu-divider { width: 128px; height: 2px; background: linear-gradient(90deg, transparent, var(--cyan-strong), transparent); box-shadow: 0 0 12px rgba(0, 240, 255, 0.8); }
 .menu-guide { max-width: 320px; font-size: 16px; font-weight: 500; line-height: 1.5; color: rgba(230, 248, 255, 0.94); text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85); }
-.menu-iphone { margin: 2px 0 -28px; font-size: 14px; line-height: 1.45; color: rgba(230, 248, 255, 0.9); text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9); }
-.menu-iphone b { color: var(--cyan-strong); font-weight: 700; }
+/* iPhone mo bang trinh duyet: nut chi cach choi tran man hinh. De o hang tren cung cho man ngang thap van thay */
+.menu-iphone { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1.6px solid rgba(255, 190, 100, 0.75); border-radius: 22px; background: rgba(48, 26, 6, 0.72); color: #ffd79a; font: inherit; font-size: 14px; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap; }
+.menu-iphone[hidden] { display: none; }
+.menu-iphone svg { width: 18px; height: 18px; flex: none; }
+.menu-iphone:active { transform: scale(0.97); }
+@media (max-width: 480px) { .menu-best:has(+ .menu-iphone:not([hidden])) { flex-direction: column; gap: 0; line-height: 1.15; } }
+#screen-iphone { z-index: 40; }
+.ip-buoc { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; text-align: left; }
+.ip-buoc li { display: flex; align-items: center; gap: 14px; font-size: 17px; line-height: 1.4; color: #eefcff; }
+.ip-buoc b { color: #ffd79a; }
+.ip-hinh { flex: none; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 11px; background: rgba(60, 160, 200, 0.22); color: #8ff3ff; overflow: hidden; }
+.ip-hinh svg { width: 28px; height: 28px; }
+.ip-hinh img { width: 100%; height: 100%; }
+.ip-nho { font-size: 15px; }
 .btn-start { min-width: 232px; min-height: 60px; margin-top: 10px; font-size: 20px; letter-spacing: 0.12em; }
 .btn-start::after {
   content: "";
@@ -851,7 +863,6 @@ strong { font-variant-numeric: tabular-nums; }
   .screen-menu { padding-bottom: calc(var(--sb) + 16px); }
   .menu-bottom { gap: 8px; }
   .menu-bottom .menu-guide, .menu-bottom .menu-divider { display: none; }
-  .menu-iphone { margin-bottom: 0; }
   .menu-bottom .btn-primary, .menu-bottom .btn-secondary { min-height: 46px; }
   .menu-bottom .game-title { font-size: clamp(30px, 9.6vw, 40px); }
 }
@@ -865,7 +876,10 @@ strong { font-variant-numeric: tabular-nums; }
 /* ---------- Man hinh ngang ---------- */
 @media (orientation: landscape) and (max-height: 350px) { .menu-guide { display: none; } }
 @media (orientation: landscape) and (max-height: 540px) {
-  .menu-iphone { display: none; }
+  .ip-buoc { gap: 8px; }
+  .ip-buoc li { font-size: 16px; line-height: 1.3; }
+  .ip-hinh { width: 40px; height: 40px; }
+  .ip-nho { font-size: 14px; }
   .hud-top-left { top: calc(var(--st) + 10px); left: calc(var(--sl) + 16px); gap: 7px; }
   .hud-stats-col { gap: 3px; }
   .hud-hero-badge { width: 32px; height: 32px; }

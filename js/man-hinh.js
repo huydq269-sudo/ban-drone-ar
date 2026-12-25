@@ -1,8 +1,10 @@
 /**
  * Tran vien va nam ngang. Android: xin toan man hinh ngay trong cu cham roi khoa ngang, thanh dia chi va thanh gio bien mat.
- * iPhone: Safari khong cho trang web lam hai viec nay. Tran vien thi them game ra man hinh chinh (co loi nhac o man bat dau),
+ * iPhone: khong trinh duyet nao cho trang web lam hai viec nay. Tran vien thi them game ra man hinh chinh (nut #nhac-iphone o man bat dau mo bang chi cach lam),
  * nam ngang thi nguoi choi tu xoay may (main.js nhac khi `doc()` con dung).
  */
+import { moHuongDan } from './ui-iphone.js';
+
 export function createManHinh({ cua = window } = {}) {
   const tl = cua.document, may = cua.navigator, goc = tl.documentElement;
   const xin = goc.requestFullscreen ?? goc.webkitRequestFullscreen;
@@ -46,7 +48,7 @@ export function createManHinh({ cua = window } = {}) {
   cua.addEventListener('beforeinstallprompt', (e) => e.preventDefault());
 
   const nhac = tl.getElementById('nhac-iphone');
-  if (nhac) nhac.hidden = !(/iPhone|iPod/.test(may.userAgent) && !xin && !sanTran);
+  if (nhac) { nhac.hidden = !(/iPhone|iPod/.test(may.userAgent) && !xin && !sanTran); nhac.onclick = () => moHuongDan(cua); }
   /** Dien thoai con dang dung doc? */
   const doc = () => cham && cua.innerHeight > cua.innerWidth;
   return { vao, xong, doc };

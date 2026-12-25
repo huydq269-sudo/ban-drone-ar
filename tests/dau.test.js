@@ -1,6 +1,6 @@
 // Hai nguoi ban nhau: luat, dong bo qua mang gia, va phep ngam theo khung nguoi
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { createDau, CAN_THANG } from '../js/core/dau.js'; import { createNham, xoay, CO } from '../js/core/nham-nguoi.js'; import { SUNG } from '../js/core/game.js';
+import { createDau, CAN_THANG, GIAP } from '../js/core/dau.js'; import { createNham, xoay, CO } from '../js/core/nham-nguoi.js'; import { SUNG } from '../js/core/game.js';
 const TOI = { x: 0, y: 0, z: -1 }, LECH = { x: 0.5, y: 0, z: -0.866 }, dt = 1 / 60;
 const nhamGia = (thay = () => true) => ({ trung: (h, noi = 0) => thay() && Math.abs(h.x) < 0.12 + noi * 0.24, xa: () => 3, diem: (o = {}) => (thay() ? Object.assign(o, { x: 0, y: 0, z: -3 }) : false) });
 /** ngam*: ham (giay) -> huong ban, hoac null la khong ban */
@@ -23,22 +23,23 @@ test('ban trung deu thi thang 3 hiep, hai may cung ti so', () => {
 });
 test('may vao phong cung thang duoc', () => { const k = dau({ ngamA: () => LECH, ngamB: () => TOI }); assert.equal(k.a.state.won, false); assert.equal(k.b.state.won, true); assert.deepEqual([...k.b.state.diem], [3, 0]); });
 test('doi chung: khong ngam trung hoac may anh khong thay nguoi thi khong ai mat giap', () => {
-  for (const o of [{ ngamA: () => LECH }, { thayA: () => false, thayB: () => false, ngamB: () => TOI }]) { const k = dau({ ...o, giay: 20 }); assert.equal(k.a.state.phase, 'playing'); assert.equal(k.a.state.hp, 100); assert.equal(k.b.state.hp, 100); assert.ok(k.a.state.shots > 50); }
+  for (const o of [{ ngamA: () => LECH }, { thayA: () => false, thayB: () => false, ngamB: () => TOI }]) { const k = dau({ ...o, giay: 20 }); assert.equal(k.a.state.phase, 'playing'); assert.equal(k.a.state.hp, GIAP); assert.equal(k.b.state.hp, GIAP); assert.ok(k.a.state.shots > 50); }
 });
-test('khau nao cung ha trong 2 den 4 giay khi trung lien tuc', () => {
-  for (const sung of Object.keys(SUNG)) { const k = dau({ sungA: sung, sungB: sung, dungKhi: (a) => a.state.diem[0] === 1 }), dau1 = k.ev.a.find((e) => e.type === 'danh').luc, ha = k.ev.a.find((e) => e.type === 'haGuc').luc - dau1; assert.ok(ha > 2 && ha < 4, `${sung} ${ha.toFixed(2)}`); }
+test('khau nao cung ha trong 8 den 13 giay khi trung lien tuc, khong khau nao lech qua 40%', () => {
+  const lau = []; for (const sung of Object.keys(SUNG)) { const k = dau({ sungA: sung, sungB: sung, dungKhi: (a) => a.state.diem[0] === 1 }), dau1 = k.ev.a.find((e) => e.type === 'danh').luc, ha = k.ev.a.find((e) => e.type === 'haGuc').luc - dau1; assert.ok(ha > 8 && ha < 13, `${sung} ${ha.toFixed(2)}`); lau.push(ha); }
+  assert.ok(Math.max(...lau) / Math.min(...lau) < 1.4, lau.map((v) => v.toFixed(1)).join(' '));
 });
 test('luc dem va luc nghi khong ai mat giap, vao hiep moi day giap va dan', () => {
   const k = dau({ ngamB: () => TOI }); for (const ds of [k.ev.a, k.ev.b]) { let buoc = 'cho'; for (const e of ds) { if (e.type === 'hiep') buoc = 'cho'; if (e.type === 'danh') buoc = 'danh'; if (e.type === 'haGuc') buoc = 'nghi'; if (['shot', 'trungDich'].includes(e.type)) assert.equal(buoc, 'danh'); } }
-  const g = dau({ dungKhi: (a, b) => a.state.hiep === 2 && b.state.hiep === 2 }); assert.equal(g.a.state.hp + g.b.state.hp, 200); assert.equal(g.a.state.ammo, 50); assert.equal(g.a.state.buoc, 'cho');
+  const g = dau({ dungKhi: (a, b) => a.state.hiep === 2 && b.state.hiep === 2 }); assert.equal(g.a.state.hp + g.b.state.hp, 2 * GIAP); assert.equal(g.a.state.ammo, 50); assert.equal(g.a.state.buoc, 'cho');
 });
 test('mat mang giua chung, noi lai va gui lai so thi hai may khop', () => {
   let tin = null; const a = createDau({ gui: (m) => { tin = m; return true; }, chu: true, nham: nhamGia() }), b = createDau({ gui: () => true, chu: false, nham: nhamGia() }); a.start(); b.start(); for (let i = 0; i < 200; i++) { a.step(dt); if (i % 6 === 0) a.fire(TOI); }
   assert.notEqual(a.state.doiThu.hp, b.state.hp); a.guiLai(); b.nhan(JSON.parse(JSON.stringify(tin))); assert.equal(a.state.doiThu.hp, b.state.hp); assert.equal(b.state.buoc, a.state.buoc);
 });
 test('tin la hoac so vien bay ba khong lam hong tran', () => {
-  const a = createDau({ gui: () => true, chu: true, nham: nhamGia() }); a.start(); for (let i = 0; i < 90; i++) a.step(dt); a.nhan({ t: 'b', g: 'bom', v: 99, h: 1 }); assert.equal(a.state.hp, 100);
-  a.nhan({ t: 'b', g: 'hoacai', v: 9999, h: 1 }); assert.equal(a.state.hp, 100 - 28); a.nhan({ t: 'b', g: 'may', v: -5, h: 1 }); a.nhan({ t: 'b', g: 'may', v: 1, h: 7 }); assert.equal(a.state.hp, 72);
+  const a = createDau({ gui: () => true, chu: true, nham: nhamGia() }); a.start(); for (let i = 0; i < 90; i++) a.step(dt); a.nhan({ t: 'b', g: 'bom', v: 99, h: 1 }); assert.equal(a.state.hp, GIAP);
+  a.nhan({ t: 'b', g: 'hoacai', v: 9999, h: 1 }); assert.equal(a.state.hp, GIAP - 21); a.nhan({ t: 'b', g: 'may', v: -5, h: 1 }); a.nhan({ t: 'b', g: 'may', v: 1, h: 7 }); assert.equal(a.state.hp, GIAP - 21);
 });
 
 // ---- Ngam theo khung nguoi ----

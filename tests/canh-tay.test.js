@@ -50,8 +50,8 @@ test('hai may: khach thay tia giat ngay, chu tru mau dung con do, chu biet khach
   dua(); assert.equal(b.hp, truoc - 1); assert.equal(chu.state.ban.hits, 1); chay(1.2); assert.equal(khach.state.ammo, SUNG.set.bang); assert.equal(chu.state.ban.ammo, SUNG.set.bang); assert.ok(lau > 0);
 });
 test('so tai: canh tay dung duoc, cau lua sat nguoi van mat giap it, tia set truot thi khong mat', () => {
-  for (const [sung, trung, gan, mat] of [['lua', false, true, 7], ['lua', true, true, 20], ['set', true, true, 4], ['set', false, true, 0]]) {
+  for (const [sung, trung, gan, mat] of [['lua', false, true, 7], ['lua', true, true, 22], ['set', true, true, 4], ['set', false, true, 0]]) {
     const nham = { trung: (d, noi) => (noi ? gan : trung), xa: () => 3, diem: () => false }, a = createDau({ gui: () => true, chu: true, nham }); a.start({ sung }); assert.equal(a.state.sung, sung); for (let i = 0; i < 90; i++) a.step(1 / 60);
-    a.fire(TOI); assert.equal(100 - a.state.doiThu.hp, mat, `${sung} ${trung}`); for (let i = 0; i < 120; i++) a.step(1 / 60); assert.equal(a.state.ammo, SUNG[sung].bang);
+    a.fire(TOI); assert.equal(a.state.doiThu.maxHp - a.state.doiThu.hp, mat, `${sung} ${trung}`); for (let i = 0; i < 120; i++) a.step(1 / 60); assert.equal(a.state.ammo, SUNG[sung].bang);
   }
 });

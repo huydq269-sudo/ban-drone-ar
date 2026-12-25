@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createManHinh } from '../js/man-hinh.js';
+import { loiChi } from '../js/ui-iphone.js';
 import { createOrientation, forwardVector } from '../js/core/orientation.js';
 
 const ANDROID = 'Mozilla/5.0 (Linux; Android 16; SM-S938B) Chrome/143 Mobile', IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) Safari/604.1', IPAD = 'Mozilla/5.0 (Macintosh; Intel Mac OS X) Safari/604.1';
@@ -43,7 +44,11 @@ test('may tinh va game mo tu bieu tuong thi khong xin', async () => {
 test('iPad hoi quyen cam bien truoc, cu cham sau moi xin toan man hinh', async () => {
   const g = gia({ ua: IPAD }); g.m.vao(); await cho(); assert.equal(g.dem.xin, 0); g.m.xong(); g.ban('pointerup'); await cho(); assert.ok(g.tran());
 });
-test('chi iPhone mo bang Safari moi hien loi nhac them ra man hinh chinh', () => {
+test('loi chi tren iPhone dung cho tung trinh duyet', () => {
+  const chrome = loiChi('Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) CriOS/143.0 Mobile/15E148 Safari/604.1'), zalo = loiChi(IPHONE + ' Zalo iOS/600');
+  assert.match(chrome.dau, /thanh địa chỉ/); assert.equal(chrome.trong, false); assert.match(loiChi(IPHONE).dau, /•••/); assert.equal(zalo.trong, true); assert.match(zalo.dau, /Safari/);
+});
+test('chi iPhone mo bang trinh duyet moi hien nut chi cach tran man hinh', () => {
   assert.equal(gia({ ua: IPHONE, api: false }).nhac.hidden, false);
   assert.equal(gia({ ua: IPHONE, api: false, standalone: true }).nhac.hidden, true);
   assert.equal(gia({ ua: ANDROID }).nhac.hidden, true);

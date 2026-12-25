@@ -7,11 +7,12 @@
  */
 import { SUNG, SUNG_DAU, coSung, hoiNang, tinhPhat } from './game.js';
 
-/** Sat thuong moi vien khi ban nguoi. Trung lien tuc thi khau nao cung ha trong khoang 2,4 den 3,5 giay */
-export const SAT_DAU = Object.freeze({ truong: 5, hoacai: 4, may: 3, phao: 25, set: 4, lua: 20 });
+/** Sat thuong moi vien khi ban nguoi. Trung lien tuc, ke ca thay dan, thi khau nao cung ha trong khoang 9 den 12 giay */
+export const SAT_DAU = Object.freeze({ truong: 5, hoacai: 3, may: 3, phao: 30, set: 4, lua: 22 });
 const SAT_GAN = { phao: 10, lua: 7 };    // no sat ben nguoi
 export const CAN_THANG = 3;
-const GIAP = 100, CHO_DAU = 1.2, CHO = 3, NGHI = 3.2, BAY = 12;
+export const GIAP = 300;
+const CHO_DAU = 1.2, CHO = 3, NGHI = 3.2, BAY = 12;
 const BUOC = ['cho', 'danh', 'nghi', 'het'];
 const g3 = (v) => Math.round(v * 1000) / 1000;
 

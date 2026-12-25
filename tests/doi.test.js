@@ -33,6 +33,10 @@ test('hai nguoi di het 3 ban, ha rong, hai may cung ket qua', () => {
     assert.equal(k.dem(k.evK, 'gameOver'), 1); assert.equal(k.dem(k.evK, 'waveStart'), 3);
   }
 });
+test('hai nguoi thi quai ra gap doi, khong vuot suc ve cua may', () => {
+  const dem = (hai) => { const g = createGame({ rng: rng(3) }); let ra = 0, dong = 0; g.start({ haiNguoi: hai }); for (let i = 0; i < 60 * 240 && g.state.wave === 1 && !g.state.drones.some((d) => laTrum(d.type)); i++) { g.state.hp = 100; if (g.state.ban) g.state.ban.hp = 100; g.step(1 / 60); ra += g.drainEvents().filter((e) => e.type === 'quaiLen').length; dong = Math.max(dong, g.state.drones.filter((d) => laQuai(d.type)).length); if (i % 30 === 0 && g.state.drones[0]) { g.state.ammo = 20; g.state.reloading = false; g.fire(huong(g.state.drones.at(-1))); } } return { ra, dong }; };
+  const mot = dem(false), hai = dem(true); assert.equal(mot.ra, 20); assert.equal(hai.ra, 44); assert.ok(hai.dong >= 7 && hai.dong <= 8, `${hai.dong}`); assert.ok(mot.dong <= 4);
+});
 test('hinh hai may lech it, trung ben khach deu duoc tinh', () => {
   const k = tran({ hat: 5 }); assert.ok(k.lech95 < 0.8, `drone lech ${k.lech95}`); /* ve lui 0,1 s + mang 0,07 s, quai bo nhao 7 den 10 m/s: lech toi da co 0,9 m; khach tu tinh trung nen khong lam mat phat ban */ assert.ok(k.rong95 > 0 && k.rong95 < 1.7, `rong lech ${k.rong95}`); /* luc vong qua dau rong bay 6 den 8 m/s, cung do tre nhu tren */ assert.ok(k.trum95 > 0 && k.trum95 < 1.9, `trum lech ${k.trum95}`); /* trum lao xong vong ra sau lung */ assert.ok(k.dan95 < 0.6, `dan lech ${k.dan95}`);
   const thay = k.evK.filter((e) => e.type === 'shot' && e.hit).length, tinh = k.chu.state.ban.hits; assert.ok(tinh / thay > 0.93, `${tinh}/${thay}`); assert.ok(k.kbs < 60, `${k.kbs} KB/s`);
