@@ -9,8 +9,10 @@ import { createUI } from './ui.js';
 import { createDoiMay } from './doi-may.js';
 import { createDieuKhienDau } from './dieu-khien-dau.js';
 import { createKhoSung } from './ui-kho.js';
+import { createManHinh } from './man-hinh.js';
 
 const ui = createUI();
+const manHinh = createManHinh();
 const mot = createGame();
 let game = mot;
 let { state } = game;
@@ -227,10 +229,12 @@ function boot() {
   async function openDevices() {
     stopControls();
     const permission = orientation.requestPermission();
+    manHinh.vao();
     audio.unlock();
-    ui.showScreen('loading');
+    ui.showScreen('loading', manHinh.doc() ? { message: 'Xoay ngang điện thoại nhé. Đang mở camera và cảm biến xoay...' } : undefined);
     const results = await Promise.all([permission, cameraOrSkip(cameraAvailable || cameraFeed.start()), view.ready]);
     cameraAvailable = results[1];
+    manHinh.xong();
   }
 
   function enterMatch(options) {
@@ -245,6 +249,7 @@ function boot() {
     kho.chuanBi();
     ui.showScreen('hud', { moDau: !state.dau }); // hai nguoi ban nhau thi khong co rong, vao thang
     if (!cameraAvailable) notice('Không có camera. Trò chơi sẽ dùng nền tối.');
+    else if (manHinh.doc()) setTimeout(() => { if (state.phase === 'playing' && manHinh.doc()) notice('Xoay ngang điện thoại để nhìn rộng hơn.'); }, 4600); // doi bang ten ban tat da, khong thi de len nhau
     deliverEvents();
     if (document.hidden) pause();
     else holdWakeLock();
@@ -283,6 +288,7 @@ function boot() {
   function resume(remote = false) {
     if (state.phase !== 'paused' || document.hidden) return false;
     audio.unlock();
+    if (remote !== true) { manHinh.vao(); manHinh.xong(); }
     game.resume();
     if (remote !== true) doi.tiep();
     ui.showScreen('hud');

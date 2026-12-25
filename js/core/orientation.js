@@ -119,14 +119,20 @@ export function createOrientation() {
     look(yaw - dx * 0.0035, pitch - dy * 0.0035);
   }
 
+  /** iPhone mo tu man hinh chinh: co ban iOS cu bao may dung doc du dang nam ngang, khi do nhin trong luc xem canh nao o tren */
+  function gocMan() {
+    const angle = window.screen.orientation?.angle ?? window.orientation ?? 0;
+    if (window.navigator?.standalone !== true || angle % 180 || !(window.innerWidth > window.innerHeight)) return angle;
+    return -Math.cos(sensor.beta * Math.PI / 180) * Math.sin(sensor.gamma * Math.PI / 180) > 0 ? 90 : 270;
+  }
+
   function update(dt) {
     if (mode === 'waiting') {
       if (sensor) mode = 'sensor';
       else if (performance.now() >= deadline) mode = 'manual';
     }
     if (mode === 'sensor') {
-      const angle = window.screen.orientation?.angle ?? window.orientation ?? 0;
-      orientationQuaternion(sensor.alpha, sensor.beta, sensor.gamma, angle, raw);
+      orientationQuaternion(sensor.alpha, sensor.beta, sensor.gamma, gocMan(), raw);
       if (!calibrated) {
         forwardVector(raw, forward);
         const heading = Math.atan2(-forward.x, -forward.z);

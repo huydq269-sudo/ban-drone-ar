@@ -777,6 +777,7 @@ test('main routes start and restart, guards storage, pans and vibrates on dragon
       localStorage: { getItem: () => '20', setItem: (...args) => writes.push(args) },
       createGame: () => game, hasTarget, laQuai, laTrum, SUNG, TAY_BE, khoCua,
       createKhoSung: () => ({ dangMo: false, dong: noop, mo: noop, khung: noop, chuanBi: noop, phim: () => false }),
+      createManHinh: () => ({ vao: noop, xong: noop, doc: () => false }),
       createDieuKhienDau: () => ({ khung: noop, suKien: () => false, hud: { dongKetQua: noop } }),
       createDoiMay: () => ({ dang: false, trongTran: false, phia: 1, phong: null, moBangLink: noop, choiLai: noop, roi: noop, dung: noop, tiep: noop, hud: noop, ghiKet: noop }), Vector3: Vector, Quaternion: Vector,
       createUI: () => ui, createCamera: () => ({ start: () => true }), createSangPhong: () => ({ khung: () => [1, 1, 1] }),
