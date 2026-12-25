@@ -2400,6 +2400,51 @@ export function createAudio() {
         break;
       }
 
+      case 'portalMo': {
+        // Cong xe khong gian: tram keo sau + tieng xe gio loe sang
+        playTone(out, 'sawtooth', 170, 58, 0.48, 0.16, 0, 920);
+        playTone(out, 'triangle', 320, 620, 0.28, 0.08, 0.04, 2200);
+        playNoise(out, 380, 2400, 1.3, 0.42, 0.26, 0);
+        break;
+      }
+
+      case 'quaiPhun': {
+        if (ev.giaiDoan === 'bao') {
+          playNoise(out, 900, 2400, 1.4, 0.34, 0.16, 0);
+          playTone(out, 'triangle', 310, 680, 0.30, 0.08, 0, 1900);
+        } else {
+          playTone(out, 'sawtooth', 440, 150, 0.20, 0.14, 0, 1900);
+          playNoise(out, 1600, 480, 1.0, 0.16, 0.24, 0);
+        }
+        break;
+      }
+
+      case 'quaiVut': {
+        // Tieng gio vut qua mat quet noi trai-phai bang StereoPannerNode
+        if (!noiseBuffer) break;
+        const t0 = ctx.currentTime, dur = 0.38;
+        const dir = (ev.vx ?? 1) >= 0 ? 1 : -1;
+        const pStart = clamp(pan - 0.55 * dir, -1, 1), pEnd = clamp(pan + 0.55 * dir, -1, 1);
+        const dest = ctx.createStereoPanner ? ctx.createStereoPanner() : masterGain;
+        if (ctx.createStereoPanner) {
+          dest.pan.setValueAtTime(pStart, t0);
+          dest.pan.linearRampToValueAtTime(pEnd, t0 + dur);
+          dest.connect(masterGain);
+        }
+        const src = ctx.createBufferSource(); src.buffer = noiseBuffer;
+        const flt = ctx.createBiquadFilter(); flt.type = 'bandpass'; flt.Q.value = 1.1;
+        flt.frequency.setValueAtTime(340, t0);
+        flt.frequency.exponentialRampToValueAtTime(1950, t0 + dur * 0.45);
+        flt.frequency.exponentialRampToValueAtTime(280, t0 + dur);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.38, t0 + dur * 0.42);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        src.connect(flt); flt.connect(g); g.connect(dest);
+        src.start(t0, Math.random() * 0.4, dur + 0.02);
+        break;
+      }
+
       case 'quaiCan': {
         // Quai lay da: rit len bao truoc, roi tieng canh xe gio dung luc bo nhao (sau 0,4 giay)
         playTone(out, 'triangle', 520, 1150, 0.3, 0.16, 0, 3000);
@@ -2439,11 +2484,14 @@ export function createAudio() {
           break;
         }
         if (ev.droneType in QUAI_NOTE) {
-          // Quai nho xep gon: mot cai "bup" va mot not diem, nho hon drone no vi ban ha lien tuc
+          // Chay xet xoay roi (~0,31 giay) roi moi no bup kem not combo (day manh hon neu an Cau Lua / Dai Bac)
+          const nang = ev.sung === 'lua' || ev.sung === 'phao';
           const cao = QUAI_NOTE[ev.droneType] * (0.94 + Math.random() * 0.12), not = COMBO_NOTES[Math.min(COMBO_NOTES.length, Math.max(1, ev.combo || 1)) - 1];
-          playTone(out, 'sine', cao * 2.1, cao * 0.7, 0.13, 0.3, 0, 0);
-          playNoise(out, 1500, 420, 1, 0.1, 0.34);
-          playTone(out, 'triangle', not, not, 0.11, 0.07, 0.05, 3200);
+          playNoise(out, 2600, 680, 1.4, 0.28, nang ? 0.28 : 0.2, 0);
+          playTone(out, 'sawtooth', cao * 1.9, cao * 0.55, 0.26, 0.10, 0, 1600);
+          playTone(out, 'sine', cao * (nang ? 1.8 : 2.1), cao * 0.55, nang ? 0.18 : 0.13, nang ? 0.42 : 0.30, 0.31, 0);
+          playNoise(out, nang ? 1900 : 1500, 360, 1, nang ? 0.16 : 0.11, nang ? 0.46 : 0.34, 0.31);
+          playTone(out, 'triangle', not, not, 0.12, 0.075, 0.34, 3200);
           break;
         }
         const boss = ev.droneType === 'boss' || ev.droneType === 'daibang' || ev.droneType === 'sutu';

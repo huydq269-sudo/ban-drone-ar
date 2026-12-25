@@ -230,7 +230,104 @@ export function createFXManager(scene, kit) {
     if (trum) for (const [i, h] of hen.entries()) { h.con = 0.16 + i * 0.17; h.x = x + ngau(-0.9, 0.9); h.y = y + ngau(-0.6, 0.6); h.z = z + ngau(-0.5, 0.5); }
   }
   const MAU_QUAI = { doi: '#b478ff', ong: '#ffd23c', rongcon: '#4fe8c4', bocanh: '#ff9a3c' };
-  function spawnQuaiNo(x, y, z, loai) { const mau = MAU_QUAI[loai], k = (loai === 'bocanh' ? 1.4 : 1) * Math.min(1, 0.35 + Math.hypot(x, y, z) / 14); chopNo(x, y, z, 1.1 * k, 0.18, mau); vongXung(x, y, z, 1.7 * k, 0.3, mau); banLua(x, y, z, 10, 4.4 * k, mau, 0.9 * k); }
+  const MAU_VET = { doi: '#c896ff', ong: '#ffe478', rongcon: '#6efce0', bocanh: '#ffb468' };
+
+  // ---- Cong xe khong gian (Portal Wave): 4 cong cap san, material rieng biet ----
+  function anhCong(laLoi) {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    g.globalCompositeOperation = 'lighter';
+    if (laLoi) {
+      const r = g.createRadialGradient(64, 64, 4, 64, 64, 58);
+      r.addColorStop(0, 'rgba(255,255,255,1)');
+      r.addColorStop(0.28, 'rgba(220,248,255,0.85)');
+      r.addColorStop(0.62, 'rgba(130,210,255,0.34)');
+      r.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+      g.strokeStyle = 'rgba(255,255,255,0.92)'; g.lineWidth = 4;
+      g.beginPath(); g.ellipse(64, 64, 18, 46, 0, 0, 6.2832); g.stroke();
+    } else {
+      const r = g.createRadialGradient(64, 64, 24, 64, 64, 62);
+      r.addColorStop(0, 'rgba(255,255,255,0)');
+      r.addColorStop(0.45, 'rgba(255,255,255,0.9)');
+      r.addColorStop(0.75, 'rgba(200,235,255,0.5)');
+      r.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 6; i++) {
+        g.save(); g.translate(64, 64); g.rotate(i * 1.0472);
+        g.strokeStyle = 'rgba(255,255,255,0.82)'; g.lineWidth = 4.5;
+        g.beginPath(); g.arc(0, 0, 44, -0.4, 0.55); g.stroke();
+        g.restore();
+      }
+    }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
+  const congGeo = new THREE.PlaneGeometry(1, 1);
+  const congTexVong = anhCong(false), congTexLoi = anhCong(true);
+  const congKhongGian = Array.from({ length: 4 }, () => {
+    const g = new THREE.Group();
+    const mv = new THREE.MeshBasicMaterial({ map: congTexVong, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide });
+    const ml = new THREE.MeshBasicMaterial({ map: congTexLoi, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide });
+    mv.forceSinglePass = ml.forceSinglePass = true;
+    const vongMesh = new THREE.Mesh(congGeo, mv), loiMesh = new THREE.Mesh(congGeo, ml);
+    vongMesh.renderOrder = -2; loiMesh.renderOrder = -2;
+    g.add(vongMesh, loiMesh);
+    g.visible = false; scene.add(g);
+    return { g, vongMesh, loiMesh, tuoi: 9, het: 1.35, co: 2.35, mau: new THREE.Color('#4ef0ff') };
+  });
+  let iCong = 0;
+  function spawnPortal(x, y, z, loai) {
+    const p = congKhongGian[iCong = (iCong + 1) % congKhongGian.length];
+    const mau = MAU_QUAI[loai] ?? '#4ef0ff';
+    p.g.position.set(x, y, z);
+    p.g.lookAt(_goc);
+    p.vongMesh.material.color.set(mau);
+    p.loiMesh.material.color.set('#e8fbff');
+    p.mau.set(mau);
+    p.tuoi = 0;
+    p.het = 1.75;
+    p.co = 3.15;
+    p.g.visible = true;
+    banLua(x, y, z, 14, 4.8, mau, 1.15);
+    vongXung(x, y, z, 3.2, 0.42, mau);
+  }
+
+  // ---- Vet gio / vet nang luong manh o dau canh (InstancedMesh pool rieng) ----
+  const N_VET = 140;
+  const vetMat = new THREE.MeshBasicMaterial({ map: T.glowWhite, transparent: true, opacity: 0.72, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide });
+  vetMat.forceSinglePass = true;
+  const vetMesh = hang(new THREE.PlaneGeometry(1, 1), vetMat, N_VET);
+  const vet = Array.from({ length: N_VET }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), tuoi: 9, het: 0.24, rong: 0.08, dai: 0.5, mau: new THREE.Color() }));
+  let iVet = 0;
+  function spawnWingTrail(x, y, z, vx, vy, vz, loai, manh = 1) {
+    const s = vet[iVet = (iVet + 1) % N_VET];
+    const toc = Math.hypot(vx, vy, vz);
+    s.p.set(x, y, z);
+    if (toc > 0.1) s.v.set(-vx / toc, -vy / toc, -vz / toc);
+    else s.v.set(0, 0, -1);
+    s.tuoi = 0;
+    s.het = 0.20 + Math.random() * 0.08;
+    s.rong = (0.075 + Math.min(0.06, toc * 0.008)) * manh;
+    s.dai = Math.max(0.32, Math.min(1.15, toc * 0.14)) * manh;
+    s.mau.set(MAU_VET[loai] ?? '#a8f0ff');
+  }
+
+  function spawnChayRoi(x, y, z, loai) {
+    const mau = MAU_QUAI[loai] ?? '#ff9a3c';
+    banLua(x, y, z, 4, 2.8, mau, 0.85);
+    chopNo(x, y, z, 0.55, 0.10, '#ff8e2b');
+  }
+  function spawnQuaiPhun(x, y, z, giaiDoan) {
+    if (giaiDoan === 'bao') {
+      chopNo(x, y, z, 0.95, 0.35, '#ff8a2e');
+      vongXung(x, y, z, 1.35, 0.42, '#ffd278');
+      banLua(x, y, z, 5, 2.4, '#ff7a1e', 0.8);
+    } else {
+      chopNo(x, y, z, 0.85, 0.14, '#ff6a10');
+      banLua(x, y, z, 7, 3.6, '#ff9a3c', 0.95);
+    }
+  }
+
+  function spawnQuaiNo(x, y, z, loai) { const mau = MAU_QUAI[loai], k = (loai === 'bocanh' ? 1.55 : 1.15) * Math.min(1, 0.42 + Math.hypot(x, y, z) / 12); chopNo(x, y, z, 1.25 * k, 0.20, mau); vongXung(x, y, z, 1.95 * k, 0.32, mau); banLua(x, y, z, 14, 5.0 * k, mau, 1.0 * k); vangManh(x, y, z, loai === 'bocanh' ? 6 : 3, 3.8 * k, 0.85); }
   /** Dai bac no: vong lua lan rong dung bang tam sat thuong */
   function spawnNo(x, y, z, tam = 2) { chopNo(x, y, z, tam * 1.9, 0.3, '#ff9a3a'); vongXung(x, y, z, tam * 2, 0.4, '#ffd9a0'); banLua(x, y, z, 26, 8, '#ff9a3a', 1.4); vangManh(x, y, z, 10, 5, 1.2); }
   /** Tia set trung: chop xanh o con trung va o tung con bi giat lan */
@@ -245,7 +342,31 @@ export function createFXManager(scene, kit) {
     for (const s of lua) { if ((s.tuoi += dt) >= s.het) continue; s.v.multiplyScalar(can); s.v.y -= 6 * dt; s.p.addScaledVector(s.v, dt); const k = (1 - s.tuoi / s.het) * satMat(s.p), toc = s.v.length(); if (k <= 0) continue; _q.setFromUnitVectors(_z, _d.copy(s.v).multiplyScalar(1 / (toc || 1))); luaMesh.setMatrixAt(n, _m.compose(s.p, _q, _s.set((s.to * k + 0.1) * satMat(s.p), (s.to * k + 0.1) * satMat(s.p), s.to * (0.35 + toc * 0.26) * (0.3 + 0.7 * k)))); luaMesh.setColorAt(n++, s.mau); }
     chot(luaMesh, n); n = 0;
     for (const s of manh) { if ((s.tuoi += dt) >= s.het) continue; s.v.y -= 9.8 * dt; s.p.addScaledVector(s.v, dt); s.r.addScaledVector(s.w, dt); const k = Math.min(1, (1 - s.tuoi / s.het) * 3) * s.to * satMat(s.p); if (k <= 0) continue; manhMesh.setMatrixAt(n, _m.compose(s.p, _q.setFromEuler(_e.set(s.r.x, s.r.y, s.r.z)), _s.setScalar(k))); manhMesh.setColorAt(n++, _c.setScalar(s.toi)); }
-    chot(manhMesh, n);
+    chot(manhMesh, n); n = 0;
+    for (const s of vet) {
+      if ((s.tuoi += dt) >= s.het) continue;
+      const u = s.tuoi / s.het, k = (1 - u) * (1 - u) * satMat(s.p);
+      if (k <= 0.02) continue;
+      s.p.addScaledVector(s.v, dt * 0.45);
+      _q.setFromUnitVectors(_z, s.v);
+      vetMesh.setMatrixAt(n, _m.compose(s.p, _q, _s.set(s.rong * k, s.rong * k, s.dai * (0.45 + 0.55 * (1 - u)))));
+      vetMesh.setColorAt(n++, s.mau);
+    }
+    chot(vetMesh, n);
+    for (const p of congKhongGian) {
+      if (!p.g.visible) continue;
+      p.tuoi += dt;
+      const u = p.tuoi / p.het;
+      if (u >= 1) { p.g.visible = false; continue; }
+      const mo = u < 0.14 ? (1 - (1 - u / 0.14) ** 3) : u > 0.7 ? (1 - (u - 0.7) / 0.3) ** 1.6 : 1;
+      const co = p.co * (u < 0.14 ? 0.18 + 0.82 * mo : u > 0.7 ? 0.25 + 0.75 * mo : 1 + 0.06 * Math.sin(p.tuoi * 18));
+      p.vongMesh.scale.set(co, co, 1);
+      p.loiMesh.scale.set(co * 0.62, co * 0.85, 1);
+      p.vongMesh.rotation.z += dt * 4.2;
+      p.loiMesh.rotation.z -= dt * 2.1;
+      p.vongMesh.material.opacity = 0.88 * mo;
+      p.loiMesh.material.opacity = 0.76 * mo;
+    }
     for (const f of chop) { if (!f.nen.visible) continue; const u = (f.tuoi += dt) / f.het; if (u >= 1) { f.nen.visible = f.sao.visible = false; continue; } const k = 0.45 + 0.55 * (1 - (1 - u) ** 3); f.nen.scale.setScalar(f.to * k * 0.85); f.sao.scale.setScalar(f.to * k); f.nen.material.opacity = 0.85 * (1 - u); f.sao.material.opacity = (1 - u) ** 1.4; }
     for (const v of vong) { if (v.tuoi >= v.het) continue; v.tuoi += dt; const u = v.tuoi / v.het; v.m.visible = u > 0 && u < 1; if (v.m.visible) { v.m.scale.setScalar(v.to * (0.12 + 0.88 * (1 - (1 - u) ** 2.6))); v.m.material.opacity = (1 - u) ** 1.3 * 0.9; } }
     for (const p of diem) { if (!p.sp.visible) continue; const u = (p.tuoi += dt) / 0.9; if (u >= 1) { p.sp.visible = false; continue; } const bat = u < 0.14 ? 0.7 + u * 3 : 1.12 - Math.min(0.12, (u - 0.14) * 0.6); p.sp.position.y = p.y + u * p.to * 1.1; p.sp.scale.set(p.to * 2.67 * bat, p.to * bat, 1); p.sp.material.opacity = u < 0.6 ? 1 : (1 - u) / 0.4; }
@@ -265,14 +386,15 @@ export function createFXManager(scene, kit) {
   }
 
   function reset() {
-    for (const h of hen) h.con = 0; for (const t of tiaPlasma) t.g.visible = false; for (const x of [...lua, ...manh]) x.tuoi = 99;
+    for (const h of hen) h.con = 0; for (const t of tiaPlasma) t.g.visible = false; for (const x of [...lua, ...manh, ...vet]) x.tuoi = 99;
+    for (const p of congKhongGian) { p.tuoi = 99; p.g.visible = false; }
     for (const f of chop) f.nen.visible = f.sao.visible = false; for (const v of vong) { v.tuoi = 99; v.m.visible = false; } for (const p of diem) p.sp.visible = false; for (const n of NHAN) n.sp.visible = false;
     critPop.sp.visible = false;
     critPop.tuoi = 9;
     critPop.nay = 0;
     critPop.lastDmg = -1;
     tuoiRong = 0;
-    for (const x of [luaMesh, manhMesh, danLoi, danQuang, danNen, danLua]) chot(x, 0);
+    for (const x of [luaMesh, manhMesh, vetMesh, danLoi, danQuang, danNen, danLua]) chot(x, 0);
   }
-  return { spawnTracer, syncBolts, spawnHitSparks, spawnDroneExplosion, spawnQuaiNo, spawnNo, spawnSet, spawnBoltPop, spawnEnemyMuzzle, spawnScore, spawnCrit, nhanRong, update, reset };
+  return { spawnTracer, syncBolts, spawnHitSparks, spawnDroneExplosion, spawnQuaiNo, spawnNo, spawnSet, spawnBoltPop, spawnEnemyMuzzle, spawnScore, spawnCrit, spawnPortal, spawnWingTrail, spawnChayRoi, spawnQuaiPhun, nhanRong, update, reset };
 }

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { QUAI } from '../core/game.js';
+import { QUAI, SAN } from '../core/game.js';
 import { LOAI_QUAI, KHOP, O_MANH } from './quai-khop.js';
 
 const LIVE = 16, DEAD = 12, CAP = (LIVE + DEAD) * 7;
@@ -100,7 +100,8 @@ void main(){
 
 function slot(){
   return {id:null,type:'',age:0,x:0,y:0,z:0,r:0,phase:0,bank:0,vy:0,vz:0,
-    hit:0,seen:false,tail:0,bite:0,xoe:0,xa:0,chet:0};
+    hit:0,seen:false,tail:0,bite:0,xoe:0,xa:0,chet:0,
+    vetCho:0,vetBan:false,wx:0,wy:0,wz:0,vx:0,dv:0,het:.33,chayCho:0,dayLui:0,quay:0};
 }
 export function createQuai(scene,kit={}){
   const root=new T.Group(); scene.add(root);
@@ -125,7 +126,7 @@ export function createQuai(scene,kit={}){
     for(let i=0;i<LIVE;i++)if(live[i].id===null){
       const a=live[i];a.id=id;a.type=type;a.age=age;
       a.phase=(Number(id)||i)*2.39996%6.28319;
-      a.hit=a.bank=a.vy=a.vz=a.tail=a.bite=a.xoe=0;
+      a.hit=a.bank=a.vy=a.vz=a.tail=a.bite=a.xoe=a.vetCho=a.dayLui=a.quay=0;a.vetBan=false;
       return a;
     }
   }
@@ -138,13 +139,23 @@ export function createQuai(scene,kit={}){
     if(e.type==='droneDown'&&LOAI_QUAI.includes(e.droneType)){
       const b=dead[cursor];cursor=(cursor+1)%DEAD;
       b.id=e.id;b.type=e.droneType;b.x=e.x;b.y=e.y;b.z=e.z;
-      b.age=0;b.phase=a?.phase??0;b.bank=a?.bank??0;b.tail=a?.tail??0;
-      b.r=QUAI[b.type].radius;b.vy=b.vz=b.hit=b.bite=b.xoe=0;
+      b.age=0;b.het=.33;b.chayCho=0;b.phase=a?.phase??0;b.bank=a?.bank??0;b.tail=a?.tail??0;
+      b.r=QUAI[b.type].radius;b.hit=b.bite=b.xoe=0;
+      const nang=e.sung==='lua'||e.sung==='phao';
+      const dLen=Math.max(.1,Math.hypot(e.x,e.y,e.z)),nx=e.x/dLen,ny=e.y/dLen,nz=e.z/dLen;
+      const hLen=Math.max(.1,Math.hypot(e.x,e.z)),dir=(Number(e.id)||0)%2?1:-1;
+      const sx=-e.z/hLen*dir,sz=e.x/hLen*dir;
+      b.dayLui=nang?1:0;
+      if(nang){
+        b.vx=nx*6.8+sx*1.8;b.vy=Math.max(.4,ny*2.2+1.4);b.vz=nz*6.8+sz*1.8;
+      }else{
+        b.vx=nx*1.8+sx*2.6;b.vy=ny*.6-1.2;b.vz=nz*1.8+sz*2.6;
+      }
       if(a)a.id=null;
     }
   }
   const base=new T.Matrix4(),local=new T.Matrix4(),world=new T.Matrix4();
-  const pos=new T.Vector3(),origin=new T.Vector3(),up=new T.Vector3(0,1,0);
+  const pos=new T.Vector3(),origin=new T.Vector3(),up=new T.Vector3(0,1,0),tip=new T.Vector3();
   const scale=new T.Vector3(),rot=new T.Quaternion(),angles=new T.Euler();
   // Piece matrices use radius units. A mirrored basis flips the artwork but not the hinge.
   function piece(part,x,y,z,angle,side,sx,sy,kind,back=0){
@@ -167,13 +178,21 @@ export function createQuai(scene,kit={}){
     const du=smooth(a.xoe),wind=smooth(a.bite/.35),load=Math.max(wind,du),dive=Math.max(smooth((a.bite-.42)/.25),du),fold=smooth(death*3);
     const lift=wind*(1-dive),wave=Math.sin(phase),roll=a.bank+.28*a.hit*Math.sin(10*a.hit);
     bite=load;alpha=smooth(a.age/.3);flash=Math.max(0,2*a.hit-1);
-    if(death){alpha=1-smooth((death-.35)/.65);flash=Math.max(0,1-death*9)}
-    const r=a.r*(1-.44*death*death),recoil=1+.048*Math.sin(a.hit*Math.PI);
-    pos.set(a.x*recoil,a.y*recoil+r*(.036*lift-.052*dive-.035*amp*wave)-1.78*death*death,a.z*recoil);
+    if(death){alpha=1-smooth((death-.82)/.18);flash=.45+.55*Math.abs(Math.sin(death*28))}
+    const r=a.r*(1-.18*death*death),recoil=1+.048*Math.sin(a.hit*Math.PI);
+    pos.set(a.x*recoil,a.y*recoil+r*(.036*lift-.052*dive-.035*amp*wave),a.z*recoil);
     base.lookAt(origin,pos,up);
-    rot.setFromEuler(angles.set(.25*dive-.15*lift+.109*Math.tanh(a.vz*.22)-.1*a.vy,0,
-      roll+death*6.28*(a.id%2?1:-1),'ZXY'));
+    rot.setFromEuler(angles.set(.25*dive-.15*lift+.109*Math.tanh(a.vz*.22)-.1*a.vy,death?0:a.quay,
+      roll+death*(a.dayLui?10.5:8.5)*(a.id%2?1:-1),'ZXY'));
     base.multiply(local.makeRotationFromQuaternion(rot)).scale(scale.setScalar(r)).setPosition(pos);
+    if(!death&&a.vetBan){
+      a.vetBan=false;
+      const manh=a.bite>.35?1.25:.85;
+      for(let s=-1;s<=1;s+=2){
+        tip.set(s*1.48,.14,-.1).applyMatrix4(base);
+        kit.vetCanh?.(tip.x,tip.y,tip.z,a.wx,a.wy,a.wz,type,manh);
+      }
+    }
     const inner=p.canhTrong,outer=p.canhNgoai;
     for(let s=-1;s<=1;s+=2){
       const wobble=s*.43*a.hit*Math.sin(a.hit*12);
@@ -211,13 +230,20 @@ export function createQuai(scene,kit={}){
       if(d.dead||!LOAI_QUAI.includes(d.type))continue;
       const a=find(d.id)||spawn(d.id,d.type,.3);if(!a)continue;
       a.type=d.type;a.x=d.x;a.y=d.y;a.z=d.z;a.r=d.radius;a.seen=true;a.age+=dt;
-      const dist=Math.max(.001,Math.hypot(d.x,d.z)),vx=d.vx||0,vz=d.vz||0;
+      const dist=Math.max(.001,Math.hypot(d.x,d.z)),vx=d.vx||0,vy=d.vy||0,vz=d.vz||0;
       const lateral=(-d.z*vx+d.x*vz)/dist;
-      a.bank+=k*(-.52*Math.tanh(.48*lateral)-a.bank);
-      a.vy+=k*(Math.tanh(d.vy||0)-a.vy);
+      const bankMax=d.type==='doi'?.78:d.type==='bocanh'?.30:.52;
+      a.wx=vx;a.wy=vy;a.wz=vz;
+      a.bank+=k*(-bankMax*Math.tanh(.55*lateral)-a.bank);
+      a.quay+=(1-Math.exp(-6*dt))*((d.charging?0:.62*Math.tanh(.42*lateral))-a.quay); // quay minh ve huong dang bay
+      a.vy+=k*(Math.tanh(vy)-a.vy);
       a.vz+=k*(-(d.x*vx+d.z*vz)/dist-a.vz);
       a.tail+=(1-Math.exp(-5*dt))*(a.bank*.84-a.tail);
       a.bite=d.charging||0;a.xoe=a.bite>.42?clamp((a.bite-.42)/.25):Math.max(0,a.xoe-dt*3.2);a.hit=Math.max(d.flash||0,a.hit-dt*5,0);
+      const speed=Math.hypot(vx,vy,vz);
+      if((a.vetCho-=dt)<=0&&(speed>2.6||a.bite>.35||(d.type==='doi'&&Math.abs(a.bank)>.32))){
+        a.vetCho=.04;a.vetBan=true;
+      }
       const hz=d.type==='doi'?5.6:d.type==='ong'?13.4:d.type==='bocanh'?8.8:2.13;
       a.phase+=dt*6.283185*hz*(1+.055*Math.sin(a.id*7.82)+.075*a.vy)*(1-.85*a.hit);
       xep(a,0);
@@ -225,8 +251,12 @@ export function createQuai(scene,kit={}){
     for(let i=0;i<LIVE;i++)if(!live[i].seen)live[i].id=null;
     for(let i=0;i<DEAD;i++){
       const b=dead[i];if(b.id===null)continue;
-      b.age+=dt;if(b.age>=.5-1e-8){b.id=null;continue}
-      xep(b,b.age*2);
+      b.age+=dt;
+      if(b.age>=b.het-1e-8){kit.noCuoi?.(b.x,b.y,b.z,b.type,b.dayLui);b.id=null;continue}
+      b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;b.vy-=5.8*dt;
+      if(b.y<SAN+.18)b.y=SAN+.18;
+      if((b.chayCho-=dt)<=0){b.chayCho=.045;kit.chayRoi?.(b.x,b.y,b.z,b.type)}
+      xep(b,b.age/b.het);
     }
     for(let i=0;i<count;i++)draw(order[i],order[i].chet);
     flock.count=n;

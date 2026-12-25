@@ -825,3 +825,98 @@ test('new match starts with machine gun and solo dragon has 300 hp', () => {
   assert.equal(game.state.sung, 'truong');
   assert.equal(game.state.ammo, 20);
 });
+
+test('portal wave spawns 2-4 monster groups at 6-7.5 m keeping totals and low flight', () => {
+  for (const [wave, expectedTotal] of [[1, 14], [2, 22]]) {
+    const game = createGame({ rng: seeded() });
+    game.start({ wave });
+    const portals = [], spawned = [];
+    for (let i = 0; i < 1200; i++) {
+      game.state.hp = 100;
+      if (i % 18 === 0) {
+        const q = game.state.drones.find(d => laQuai(d.type));
+        if (q) game.fire(aim(q));
+      }
+      game.step(0.05);
+      for (const ev of game.drainEvents()) {
+        if (ev.type === 'portalMo') portals.push(ev);
+        if (ev.type === 'quaiLen') spawned.push(ev);
+      }
+    }
+    assert.ok(portals.length >= 3, `ban ${wave} it cong ${portals.length}`);
+    assert.ok(portals.some(p => p.so >= 2 && p.so <= 4), `ban ${wave} khong co dot nhom`);
+    for (const p of portals) {
+      const dist = Math.hypot(p.x, p.z);
+      assert.ok(dist >= 6 && dist <= 7.5, `cong xa ${dist}`);
+      assert.ok(gocCao(p) < 14, `cong cao ${gocCao(p)} do`);
+      assert.ok(p.doiHinh === 'V' || p.doiHinh === 'quat');
+    }
+    assert.equal(spawned.length, expectedTotal, `ban ${wave} tong quai ${spawned.length}`);
+  }
+});
+
+test('species behaviors: bocanh biggest tank, close cruise, ong dart, rongcon ember, quaiVut, sung tag', () => {
+  assert.ok(QUAI.bocanh.radius > QUAI.rongcon.radius && QUAI.rongcon.radius > QUAI.ong.radius && QUAI.ong.radius > QUAI.doi.radius);
+  assert.ok(QUAI.doi.radius <= 0.28 && QUAI.bocanh.radius <= 0.48); // Huy che ban 0.33/0.54 to qua
+  const game = createGame({ rng: seeded() });
+  game.start({ wave: 2 });
+  game.doiSung('lua');
+  let ongShot = 0, rongBao = 0, rongBan = 0, swoops = 0;
+  const minDistByType = {};
+  for (let i = 0; i < 1600; i++) {
+    game.state.hp = 100;
+    if (i === 500) game.state.drones.splice(0);
+    game.step(0.05);
+    for (const d of game.state.drones) {
+      if (!laQuai(d.type)) continue;
+      const dist = Math.hypot(d.x, d.z);
+      minDistByType[d.type] = Math.min(minDistByType[d.type] ?? 99, dist);
+    }
+    for (const ev of game.drainEvents()) {
+      if (ev.type === 'droneFire' && ev.droneType === 'ong') ongShot++;
+      if (ev.type === 'quaiPhun' && ev.giaiDoan === 'bao') rongBao++;
+      if (ev.type === 'quaiPhun' && ev.giaiDoan === 'ban') rongBan++;
+      if (ev.type === 'quaiVut') swoops++;
+    }
+  }
+  assert.ok(ongShot >= 1, `ong shot ${ongShot}`);
+  assert.ok(rongBao >= 1 && rongBan >= 1, `rongcon ${rongBao}/${rongBan}`);
+  assert.ok(swoops >= 1, `quaiVut ${swoops}`);
+  for (const type of ['doi', 'ong', 'rongcon', 'bocanh']) {
+    assert.ok(minDistByType[type] <= 4.5, `${type} minDist ${minDistByType[type]}`);
+  }
+  const q = game.state.drones.find(d => laQuai(d.type));
+  if (q) {
+    q.hp = 1;
+    game.state.ammo = game.state.magSize;
+    game.state.reloading = false;
+    game.fire(aim(q));
+    const down = game.drainEvents().find(ev => ev.type === 'droneDown' && ev.id === q.id);
+    assert.equal(down?.sung, 'lua');
+  }
+});
+
+test('casual child bot clears waves 1 and 2 reliably', () => {
+  for (const hat of [3, 17, 42]) {
+    const r = (() => { let s = hat * 1234567; return () => ((s = (Math.imul(1664525, s) + 1013904223) >>> 0) / 4294967296); })();
+    const game = createGame({ rng: r });
+    game.start({ wave: 1 });
+    let t = 0, cd = 0;
+    while (game.state.phase === 'playing' && game.state.wave < 3 && t < 200) {
+      cd -= 0.05;
+      if (cd <= 0 && !game.state.reloading && game.state.drones.length) {
+        const tgt = game.state.bolts[0] ?? game.state.drones.find(d => laQuai(d.type)) ?? game.state.drones[0];
+        const v = aim(tgt);
+        // Mo phong tay be: lech nhe ~30% phat truot
+        const miss = (t * 20) % 10 < 3 ? 0.25 : 0;
+        const l = Math.hypot(v.x + miss, v.y, v.z);
+        game.fire({ x: (v.x + miss) / l, y: v.y / l, z: v.z / l });
+        cd = 0.22;
+      }
+      game.step(0.05);
+      t += 0.05;
+    }
+    assert.equal(game.state.phase, 'playing', `hat ${hat} thua o ban ${game.state.wave}`);
+    assert.equal(game.state.wave, 3, `hat ${hat} chi toi ban ${game.state.wave}`);
+  }
+});

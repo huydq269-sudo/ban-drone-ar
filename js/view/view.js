@@ -42,7 +42,11 @@ export function createView(canvas) {
 
   let baoNhip = null;
   const gun = createGun(kit, (ten) => baoNhip?.(ten)); camera.add(gun.root);
-  const dan = createDroneManager(scene, kit), fx = createFXManager(scene, kit), longThan = createDragon(scene, kit), dangBay = new Map(), dongDoi = createDongDoi(scene, kit), quai = createQuai(scene, kit), trum = createTrum(scene, kit), dsQuai = [], chuong = createChuong(scene, kit, { no: fx.spawnNo }); let rongChet = 0;
+  const dan = createDroneManager(scene, kit), fx = createFXManager(scene, kit);
+  kit.vetCanh = fx.spawnWingTrail;
+  kit.chayRoi = fx.spawnChayRoi;
+  kit.noCuoi = (x, y, z, loai, dayLui) => { fx.spawnQuaiNo(x, y, z, loai); if (dayLui) fx.spawnHitSparks(x, y, z, 1.15); };
+  const longThan = createDragon(scene, kit), dangBay = new Map(), dongDoi = createDongDoi(scene, kit), quai = createQuai(scene, kit), trum = createTrum(scene, kit), dsQuai = [], chuong = createChuong(scene, kit, { no: fx.spawnNo }); let rongChet = 0, rungVut = 0, rungPha = 0;
   let sanSang = false, dau = 0, elapsed = 0, aspect = 1, rong = 360, cao = 640, fovGoc = RONG, zoom = 0;
 
   function datFov(menu) {
@@ -95,6 +99,14 @@ export function createView(canvas) {
     if (rong3) longThan.update(rong3, camera, dt, elapsed); else if (rongChet > 0 && !menu) { rongChet -= dt; longThan.update(null, camera, dt, elapsed); } else if (longThan.root.visible) longThan.hide();
     fx.nhanRong(rong3, dt);
     fx.syncBolts(menu ? null : state.bolts, dt, camera); if (state) gun.update(state, dt, camera); chuong.update(dt); fx.update(dt); dongDoi.update(dt, menu ? null : state?.ban ?? null, camera); veKhien(dt, menu);
+    if (rungVut > 0) {
+      rungVut = Math.max(0, rungVut - dt / 0.22);
+      rungPha += dt * 68;
+      const bien = rungVut * rungVut * 0.016;
+      camera.position.set(Math.sin(rungPha) * bien, Math.cos(rungPha * 1.37) * bien * 0.75, 0);
+    } else if (camera.position.x || camera.position.y || camera.position.z) {
+      camera.position.set(0, 0, 0);
+    }
     renderer.render(scene, camera);
   }
 
@@ -126,7 +138,10 @@ export function createView(canvas) {
       case 'banShot': if (co) dongDoi.ban(ev.x, ev.y, ev.z); break;
       case 'empty': gun.triggerEmpty(); break;
       case 'droneHit': { if (co) fx.spawnHitSparks(ev.x, ev.y, ev.z, Math.min(1, Math.hypot(ev.x, ev.y, ev.z) / 8)); const e = dangBay.get(ev.id); if (e) e.hitJolt = 1; if (co && ev.crit && !ev.ban) fx.spawnCrit(ev.x, ev.y, ev.z, ev.dmg); break; }
-      case 'droneDown': if (ev.droneType === 'dragon') rongChet = 2.7; if (co) { if (laQuai(ev.droneType)) fx.spawnQuaiNo(ev.x, ev.y, ev.z, ev.droneType); else fx.spawnDroneExplosion(ev.x, ev.y, ev.z, ev.droneType || 'scout'); fx.spawnScore(ev.x, ev.y, ev.z, ev.points || 0, ev.combo || 1); } break;
+      case 'portalMo': if (co) fx.spawnPortal(ev.x, ev.y, ev.z, ev.loai); break;
+      case 'quaiPhun': if (co) fx.spawnQuaiPhun(ev.x, ev.y, ev.z, ev.giaiDoan); break;
+      case 'quaiVut': rungVut = Math.max(rungVut, 1); break;
+      case 'droneDown': if (ev.droneType === 'dragon') rongChet = 2.7; if (co) { if (laQuai(ev.droneType)) fx.spawnHitSparks(ev.x, ev.y, ev.z, 0.95); else fx.spawnDroneExplosion(ev.x, ev.y, ev.z, ev.droneType || 'scout'); fx.spawnScore(ev.x, ev.y, ev.z, ev.points || 0, ev.combo || 1); } break;
       case 'droneCharge': { const e = dangBay.get(ev.id); if (e) e.chargePulse = 1; break; }
       case 'trumPhun': if (co) fx.spawnEnemyMuzzle(ev.x, ev.y, ev.z, 1.6); break;
       case 'droneFire': if (co) fx.spawnEnemyMuzzle(ev.x, ev.y, ev.z, ev.co); break;
@@ -139,7 +154,7 @@ export function createView(canvas) {
     }
   }
 
-  function reset() { dangBay.clear(); rongChet = 0; longThan.hide(); fx.reset(); chuong.reset(); gun.reset(); dongDoi.reset(); trum.reset(); quai.reset(); dichMan = null; doiThu?.reset(); }
+  function reset() { dangBay.clear(); rongChet = 0; rungVut = 0; rungPha = 0; camera.position.set(0, 0, 0); longThan.hide(); fx.reset(); chuong.reset(); gun.reset(); dongDoi.reset(); trum.reset(); quai.reset(); dichMan = null; doiThu?.reset(); }
   const info = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, pixelRatio: renderer.getPixelRatio() });
 
   // Lop trong suot hai mat: ve mot luot. Mac dinh three.js ve hai luot va dich lai shader moi khung hinh
