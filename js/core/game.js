@@ -38,12 +38,12 @@ export const QUAI = Object.freeze({
   rongcon: { hp: 2, radius: 0.31, toc: 2.1, damage: 3, points: 100 },
   bocanh: { hp: 6, radius: 0.43, toc: 1.35, damage: 5, points: 220 },
 });
-/** Duong luon quanh cho dung cua tung loai. ngang: radian sang moi ben, doc va sau: met len xuong va ra vao, nhip: radian/giay. Muon luon nhieu hon thi tang ngang va sau, dung tang doc (con be phai ngua co) */
+/** Duong luon quanh cho dung cua tung loai. ngang: radian sang moi ben, doc va sau: met len xuong va ra vao, nhip: radian/giay, ne: radian tat ngang bat chot. Muon luon nhieu hon thi tang ngang va sau, dung tang doc (con be phai ngua co) */
 const LUON = Object.freeze({
-  doi: { ngang: 0.42, doc: 0.27, sau: 0.85, nhip: 1.35 },
-  ong: { ngang: 0.44, doc: 0.36, sau: 0.7, nhip: 0 },
-  rongcon: { ngang: 0.42, doc: 0.36, sau: 1.05, nhip: 1 },
-  bocanh: { ngang: 0.24, doc: 0.2, sau: 0.65, nhip: 0.75 },
+  doi: { ngang: 0.42, doc: 0.27, sau: 0.85, nhip: 1.65, ne: 0.23 },
+  ong: { ngang: 0.46, doc: 0.36, sau: 0.8, nhip: 0, ne: 0 },
+  rongcon: { ngang: 0.42, doc: 0.36, sau: 1.05, nhip: 1.35, ne: 0.2 },
+  bocanh: { ngang: 0.26, doc: 0.2, sau: 0.65, nhip: 0.95, ne: 0.11 },
 });
 export const laQuai = (type) => Object.hasOwn(QUAI, type);
 
@@ -70,8 +70,8 @@ const HOI_HA_QUAI = 3;       // ha mot con quai hoi lai chung nay mau
 const CAO_NHAT = 0.42;       // quai co canh khong luon cao hon mat qua muc nay (met), choi lau khong moi co
 const GOC_CUOI = 16 * DEG;    // con vai con cuoi thi tu dat ve gan huong truoc mat, khoi phai di tim
 const BAN = {
-  1: { bay: ['scout', 'scout', 'scout'], quai: 14, cungLuc: 4, nhip: 1.3, goc: 30, cao: [-0.75, 0], trum: 'daibang', loai: ['doi', 'doi', 'rongcon', 'doi'] },
-  2: { bay: ['scout', 'gunner', 'scout', 'tank'], quai: 22, cungLuc: 6, nhip: 1.1, goc: 46, cao: [-0.8, 0.12], trum: 'sutu', loai: ['doi', 'ong', 'doi', 'rongcon', 'doi', 'ong', 'bocanh'] },
+  1: { bay: ['scout', 'scout', 'scout'], quai: 20, cungLuc: 4, nhip: 1.3, goc: 30, cao: [-0.75, 0], trum: 'daibang', loai: ['doi', 'doi', 'rongcon', 'doi'] },
+  2: { bay: ['scout', 'gunner', 'scout', 'tank'], quai: 30, cungLuc: 6, nhip: 1.1, goc: 46, cao: [-0.8, 0.12], trum: 'sutu', loai: ['doi', 'ong', 'doi', 'rongcon', 'doi', 'ong', 'bocanh'] },
   3: { bay: [], quai: Infinity, cungLuc: 3, nhip: 2.4, goc: 42, cao: [-0.8, -0.2], loai: ['doi', 'rongcon', 'doi', 'ong'] },
 };
 
@@ -184,7 +184,7 @@ function dragonDistance(dir, d, result) {
 function hitDistance(dir, target, aiming) {
   const projection = dir.x * target.x + dir.y * target.y + dir.z * target.z;
   if (projection <= 0 || target.dead) return Infinity;
-  const radius = target.radius + projection * (aiming ? 0.008 : 0.018) * (laQuai(target.type) ? 2.5 : 1); // quai con nho, cho trung rong tay hon
+  const radius = target.radius + projection * (aiming ? 0.008 : 0.018) * (laQuai(target.type) ? 1.8 : 1); // quai con nho, cho trung rong tay: vua bang sai canh nhin thay
   const offsetSq = target.x ** 2 + target.y ** 2 + target.z ** 2 - projection ** 2;
   if (offsetSq > radius ** 2) return Infinity;
   const distance = Math.max(0, projection - Math.sqrt(Math.max(0, radius ** 2 - offsetSq)));
@@ -369,7 +369,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
         tam, phase, huong: rng() < 0.5 ? -1 : 1,
         vong: rng() < 0.5 ? -1 : 1, dai: 0, ve: 0, vut: 0.4 + rng() * 0.4, ox: 0, oy: 0, dx: 0, dy: 0,
         tuYaw: pYaw, tuY: pY, tuXa: pXa, ra: 1.25, raLau: 1.25,
-        phaOng: 0, dz: 0, oz: 0, hep: 1, banCho: 2.2 + rng() * 2.0, daBan: false,
+        phaOng: 0, dz: 0, oz: 0, hep: 1, tuoi: 0, nhanh: 1, nhanhDich: 1, doiY: 0.5 + rng(), tx: 0, ty: 0, tz: 0, txD: 0, tyD: 0, tzD: 0, banCho: 2.2 + rng() * 2.0, daBan: false,
         phunCho: 3.5 + rng() * 3.0, baoPhun: 0, vutCho: 0.6,
       };
       movement.set(quai, m);
@@ -397,14 +397,28 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
   /** Cho con quai dang luon toi: bay tu cong khong gian lai gan roi luon dung kieu cua tung loai. */
   function choLuon(d, m, dt) {
     const gan = m.xa - m.tam, p = m.phase, L = LUON[d.type];
-    const t = m.ra > 0 ? 0 : (m.dai += dt);
-    const mo = m.ra > 0 ? 0 : Math.min(1, m.dai / 1.1) ** 1.5; // vao vong luon tu tu, khong giat
+    const t = m.ra > 0 ? 0 : (m.tuoi += dt);
+    const mo = m.ra > 0 ? 0 : Math.min(1, m.tuoi / 1.1) ** 1.5; // vao vong luon tu tu, khong giat
     if (m.ra <= 0) m.xa -= Math.min(QUAI[d.type].toc * (1 + (state.wave - 1) * 0.08), Math.max(0, gan) * 1.35 + 0.15) * dt * (gan > 0 ? 1 : 0);
     const cuoi = quaiCon <= 0 && state.drones.length <= 2, goc = cuoi ? Math.min(m.goc, GOC_CUOI) : d.type === 'bocanh' ? Math.min(m.goc, 16 * DEG) : m.goc;
     if (Math.abs(m.yaw) > goc) m.huong = -Math.sign(m.yaw);
     if (m.ra <= 0) m.yaw += m.huong * (cuoi && Math.abs(m.yaw) > goc ? 0.32 : 0.15) * dt;
-    m.hep += ((cuoi ? 0.5 : 1) - m.hep) * (1 - Math.exp(-1.5 * dt)); // con cuoi luon hep lai cho de tim
-    const w = L.nhip * t + p;
+    m.hep += ((cuoi ? 0.4 : 1) - m.hep) * (1 - Math.exp(-1.5 * dt)); // con cuoi luon hep lai cho de tim
+    // Doi y bat chot: luc vot nhanh luc cham, co khi quay dau, kem mot cu tat ngang, de khong doan truoc duoc
+    if (m.ra <= 0 && (m.doiY -= dt) <= 0) {
+      m.doiY = 0.7 + rng() * 1.1;
+      m.nhanhDich = (rng() < 0.3 ? -1 : 1) * (0.85 + rng() * 0.9);
+      m.txD = (rng() * 2 - 1) * L.ne;
+      m.tyD = (rng() * 2 - 1) * L.ne * 0.9;
+      m.tzD = (rng() * 2 - 1) * L.ne * 2.5;
+    }
+    const e = 1 - Math.exp(-3.2 * dt);
+    m.nhanh += (m.nhanhDich - m.nhanh) * e;
+    m.tx += (m.txD - m.tx) * e;
+    m.ty += (m.tyD - m.ty) * e;
+    m.tz += (m.tzD - m.tz) * e;
+    if (m.ra <= 0) m.dai += dt * m.nhanh;
+    const w = L.nhip * m.dai + p;
     let ngang = 0, doc = 0, xaThem = 0;
     if (d.type === 'doi') {
       // Hinh so 8 nam ngang: cat qua truoc mat luc sat nhat, nga canh vong ra xa roi luon lai
@@ -417,16 +431,16 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
       if ((m.vut -= dt) <= 0) {
         m.phaOng = (m.phaOng + 1) % 3;
         if (m.phaOng === 0) {
-          m.vut = 0.7;
+          m.vut = 0.5 + rng() * 0.2;
           m.dx = (m.dx > 0 ? -1 : 1) * L.ngang * (0.45 + rng() * 0.55);
           m.dy = (rng() * 2 - 1) * L.doc;
           m.dz = (rng() * 2 - 1) * L.sau;
           m.daBan = false;
         } else if (m.phaOng === 1) {
-          m.vut = 0.75;
+          m.vut = 0.6;
           m.daBan = false;
         } else {
-          m.vut = 0.6;
+          m.vut = 0.35 + rng() * 0.2;
           m.dx *= -0.2 - rng() * 0.4;
           m.dy = (rng() * 2 - 1) * L.doc * 0.7;
           m.dz *= -0.5;
@@ -438,7 +452,7 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
         eventAt('droneFire', d, { co: 0.72, droneType: 'ong' });
         bayDan({ x: d.x, y: d.y, z: d.z, damage: 2, toc: 4.8, radius: 0.22, lua: false, spread: 0 });
       }
-      const k = 1 - Math.exp(-(m.phaOng === 1 ? 6 : 3.6) * dt);
+      const k = 1 - Math.exp(-(m.phaOng === 1 ? 6 : 4.4) * dt);
       m.ox += (m.dx - m.ox) * k;
       m.oy += (m.dy - m.oy) * k;
       m.oz += (m.dz - m.oz) * k;
@@ -458,10 +472,10 @@ export function createGame({ rng = Math.random, coQuai = true } = {}) {
     }
     // Tam vong luon ha xuong vua du de ca vong nam gon duoi muc CAO_NHAT, khoi bi cat phang o dinh
     const day = SAN + 0.2 + d.radius, bien = L.doc + 0.1, giua = Math.max(day + bien, Math.min(CAO_NHAT - bien, m.cao));
-    cho.yaw = m.yaw + ngang * mo * m.hep;
+    cho.yaw = m.yaw + (ngang + m.tx) * mo * m.hep;
     if (state.wave === 1) cho.yaw = Math.max(-58 * DEG, Math.min(58 * DEG, cho.yaw));
-    cho.xa = Math.max(2.6, m.xa + xaThem * mo);
-    cho.y = Math.max(day, Math.min(CAO_NHAT, cho.xa * Math.tan(12.2 * DEG), m.cao + (giua - m.cao + doc) * mo));
+    cho.xa = Math.max(2.6, m.xa + (xaThem + m.tz) * mo);
+    cho.y = Math.max(day, Math.min(CAO_NHAT, cho.xa * Math.tan(12.2 * DEG), m.cao + (giua - m.cao + doc + m.ty) * mo));
   }
 
   /** Quai co canh: ra tu cong khong gian, luon theo loai, den luot thi bo nhao can, vot qua vai roi vong ve cho. */

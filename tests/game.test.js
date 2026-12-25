@@ -117,8 +117,8 @@ test('a simple aiming bot clears waves 1 and 2 with their winged bosses and meet
   assert.equal(game.state.wave, 3);
   assert.equal(game.state.phase, 'playing');
   assert.deepEqual(history.filter(ev => ev.type === 'waveClear').map(ev => ev.wave), [1, 2]);
-  assert.equal(history.filter(ev => ev.type === 'quaiLen').length, 14 + 22 + 2 + 2); // moi trum goi them hai con khi noi gian
-  assert.equal(game.state.kills, 14 + 22 + 2 + 2 + 3 + 4 + 2);
+  assert.equal(history.filter(ev => ev.type === 'quaiLen').length, 20 + 30 + 2 + 2); // moi trum goi them hai con khi noi gian
+  assert.equal(game.state.kills, 20 + 30 + 2 + 2 + 3 + 4 + 2);
   assert.deepEqual(history.filter(ev => ev.type === 'trumDen').map(ev => ev.droneType), ['daibang', 'sutu']);
   assert.ok(game.state.drones.some(e => e.type === 'dragon'));
   assert.ok(maxChargers <= 2);
@@ -144,7 +144,7 @@ test('nothing flies high enough to strain the neck, and slow players never lose 
     }
     // Con lai mot con: tu dat ve truoc mat
     if (wave > 1) continue;
-    for (let i = 0; i < 4000 && game.state.kills < 16; i++) { // 3 drone va 14 quai, chua lai con cuoi
+    for (let i = 0; i < 4000 && game.state.kills < 22; i++) { // 3 drone va 20 quai, chua lai con cuoi
       game.state.hp = 100;
       game.state.ammo = game.state.magSize;
       if (game.state.drones[0]) game.fire(aim(game.state.drones[0]));
@@ -827,7 +827,7 @@ test('new match starts with machine gun and solo dragon has 300 hp', () => {
 });
 
 test('portal wave spawns 2-4 monster groups at 6-7.5 m keeping totals and low flight', () => {
-  for (const [wave, expectedTotal] of [[1, 14], [2, 22]]) {
+  for (const [wave, expectedTotal] of [[1, 20], [2, 30]]) {
     const game = createGame({ rng: seeded() });
     game.start({ wave });
     const portals = [], spawned = [];
