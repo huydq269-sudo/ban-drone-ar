@@ -332,20 +332,16 @@ strong { font-variant-numeric: tabular-nums; }
 .hud-combo.is-pop { animation: pop 0.24s ease-out; }
 .hud-top-right { position: absolute; top: calc(var(--st) + 16px); right: calc(var(--sr) + 14px); display: flex; gap: 10px; }
 
-/* Tam ngam: luon o giua, khoa cam khi chi vao drone */
-.reticle { position: absolute; left: 50%; top: 50%; width: 266px; height: 266px; margin: -133px 0 0 -133px; color: #d9fbff; transition: transform 0.16s ease, opacity 0.14s ease; }
-.reticle.is-aiming { transform: scale(0.8); }
+/* Tam ngam: luon o giua, nho gon; chi vao quai thi ca vong doi do cam va bop lai */
+.reticle { position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px 0 0 -60px; color: #38f2ff; transition: transform 0.16s ease, opacity 0.14s ease; }
+.reticle.is-aiming { transform: scale(0.86); }
 .ret-lop { position: absolute; inset: 0; width: 100%; height: 100%; }
-.ret-ngoai { opacity: 0.6; animation: spin 24s linear infinite; will-change: transform; }
-.ret-giua { opacity: 0.34; transition: opacity 0.1s linear; }
-.ret-khoa { opacity: 0; transform: scale(1.22); transition: opacity 0.1s linear, transform 0.16s cubic-bezier(0.2, 1.4, 0.4, 1); }
-.reticle.is-target { color: #ffb45e; }
-.reticle.is-target .ret-ngoai { opacity: 0.95; }
-.reticle.is-target .ret-giua { opacity: 0.95; }
-.reticle.is-target .ret-khoa { opacity: 1; transform: none; }
+.ret-vong { transition: transform 0.16s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.reticle.is-target { color: #ff4a1c; }
+.reticle.is-target .ret-vong { transform: scale(0.86); }
 .hit-marker { opacity: 0; color: #fff3d6; }
 .hit-marker.is-hit { animation: hit 0.14s ease-out; }
-.hit-marker.is-kill { color: #ff6a2c; animation: kill 0.22s ease-out; }
+.hit-marker.is-kill { color: #ffe14a; animation: kill 0.22s ease-out; }
 
 /* Mui ten chi drone ngoai khung */
 .threat-ring { position: absolute; inset: 0; }
@@ -854,7 +850,7 @@ strong { font-variant-numeric: tabular-nums; }
   .slim-bar { width: 120px; height: 4px; margin-top: 2px; }
   .hud-top-right { top: calc(var(--st) + 10px); }
   .icon-btn { width: 44px; height: 44px; }
-  .reticle { width: 206px; height: 206px; margin: -103px 0 0 -103px; }
+  .reticle { width: 104px; height: 104px; margin: -52px 0 0 -52px; }
   .ammo-column { bottom: calc(var(--sb) + 16px); }
   .ammo-bullets { gap: 2px; }
   .ammo-bullets i { width: 24px; height: 4px; }
@@ -997,7 +993,7 @@ strong { font-variant-numeric: tabular-nums; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .boss-warn, .ret-ngoai, .btn-start::after, .wave-banner, .is-slam #gl, .stat-block.is-low, .threat-arrow.is-urgent, .threat-arrow.is-cuoi span,
+  .boss-warn, .btn-start::after, .wave-banner, .is-slam #gl, .stat-block.is-low, .threat-arrow.is-urgent, .threat-arrow.is-cuoi span,
   .hero-slash-core, .hero-slash-pulse, .intro-overlay.is-p1 .intro-alert-frame, .intro-overlay.is-p1 .intro-dragon,
   .intro-overlay.is-p1 .intro-alert-box, .intro-overlay.is-p2 .intro-band-xanh, .intro-overlay.is-p2 .intro-band-do,
   .intro-overlay.is-p2 .intro-clash-flash, .intro-overlay.is-p3 .intro-visor-top, .intro-overlay.is-p3 .intro-visor-bot,
