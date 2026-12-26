@@ -11,6 +11,7 @@ import { createChuong } from './chuong.js';
 import { createTrum } from './trum.js';
 import { createTiaTrum } from './tia-trum.js';
 import { createQuaiTo } from './quai-to.js';
+import { lamNong } from './lam-nong.js';
 import { laQuai, laTo, laTrum } from '../core/game.js';
 
 const _nong = new THREE.Vector3();
@@ -22,6 +23,7 @@ const RONG = 65; // goc nhin cua canh dai man hinh, do
  */
 export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
+  renderer.debug.checkShaderErrors = new URLSearchParams(location.search).get('debug') === 'do-hoa'; // hoi loi tung chuong trinh do hoa lam trang dung lai cho, chi bat khi tim loi hinh
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -30,7 +32,7 @@ export function createView(canvas) {
   // May yeu thi tu giam do net, khong tu tang lai
   const camUng = window.matchMedia('(pointer: coarse)').matches;
   let tranNet = Math.min(window.devicePixelRatio || 1, camUng ? 1.75 : 2);
-  let gopMs = 0, soKhung = 0, cham = 0, lanTruoc = 0;
+  let gopMs = 0, soKhung = 0, cham = 0, lanTruoc = 0, choDo = 0;
 
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(RONG, 1, 0.05, 65);
   scene.add(camera);
@@ -67,6 +69,7 @@ export function createView(canvas) {
   }
   function giuMuot() {
     const now = performance.now(), d = now - lanTruoc; lanTruoc = now; if (!(d > 0 && d < 200)) return;
+    if (now < choDo) { gopMs = soKhung = cham = 0; return; } // moi vao tran may con don viec, do luc nay thi hinh bi ha net oan ca tran
     gopMs += d; if (d > 34) cham++;
     if (++soKhung < 45) return;
     const quaTai = gopMs / soKhung > 22 || cham >= 5;
@@ -117,7 +120,8 @@ export function createView(canvas) {
   // Khien cua doi thu khi so tai: chi dung khi vao che do nay, choi mot minh khong tai them gi
   let doiThu = null, dichMan = null; const khienCho = { thay: false, x: 0, y: 0, z: 0, rong: 0, cao: 0, hp: 1 }, diemKhien = new THREE.Vector3();
   function moDoiThu() {
-    if (doiThu) return; kit.napAnh = (tex) => renderer.initTexture(tex); doiThu = createDoiThu(scene, kit); renderer.compileAsync(scene, camera).catch(() => {});
+    if (doiThu) return; kit.napAnh = (tex) => renderer.initTexture(tex); const truoc = scene.children.length; doiThu = createDoiThu(scene, kit); const moi = scene.children.slice(truoc);
+    renderer.compileAsync(scene, camera).then(async () => { for (const o of moi) await lamNong(renderer, scene, camera, o); }).catch(() => {});
   }
   /** dich: khung nguoi tren man hinh (diem anh) kem xa (met), hp 0..1; null la khong so tai */
   function datDich(dich) { dichMan = dich; }
@@ -159,7 +163,7 @@ export function createView(canvas) {
     }
   }
 
-  function reset() { dangBay.clear(); rongChet = 0; rungVut = 0; rungPha = 0; camera.position.set(0, 0, 0); longThan.hide(); fx.reset(); chuong.reset(); gun.reset(); dongDoi.reset(); trum.reset(); quaiTo.reset(); quai.reset(); tiaTrum.reset(); dichMan = null; doiThu?.reset(); }
+  function reset() { choDo = performance.now() + 5000; dangBay.clear(); rongChet = 0; rungVut = 0; rungPha = 0; camera.position.set(0, 0, 0); longThan.hide(); fx.reset(); chuong.reset(); gun.reset(); dongDoi.reset(); trum.reset(); quaiTo.reset(); quai.reset(); tiaTrum.reset(); dichMan = null; doiThu?.reset(); }
   const info = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, pixelRatio: renderer.getPixelRatio() });
 
   // Lop trong suot hai mat: ve mot luot. Mac dinh three.js ve hai luot va dich lai shader moi khung hinh
@@ -190,17 +194,13 @@ export function createView(canvas) {
     function xong() {
       if (sanSang) return;
       clearTimeout(han);
-      const r = longThan.root;
-      r.position.set(0, -400, 0); r.visible = true;
-      renderer.render(scene, camera);
-      longThan.hide();
       sanSang = true;
       resolve();
     }
-    const han = setTimeout(xong, 6000);
+    const han = setTimeout(xong, 9000);
     let daNap;
     const taiAnh = new Promise((done) => { daNap = done; requestAnimationFrame(nap); });
-    Promise.all([renderer.compileAsync(scene, camera), taiAnh]).then(xong, xong);
+    Promise.all([renderer.compileAsync(scene, camera), taiAnh]).then(() => { if (!sanSang) return lamNong(renderer, scene, camera); }).then(xong, xong);
   });
   const datSang = ([r, g, b]) => kit.sangPhong.value.setRGB(r, g, b);
   return { camera, resize, render, handleEvent, reset, datSang, sangPhong: kit.sangPhong, moDoiThu, datDich, info, ready, gocHinh: () => fovGoc, setAllySide: dongDoi.datPhia, onCue(fn) { baoNhip = fn; } };

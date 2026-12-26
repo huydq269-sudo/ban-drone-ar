@@ -1928,8 +1928,40 @@ const VIEC = [
   ['victory', () => synthVictory(SYNTH_SR)],
 ];
 
+export const TEN_TIENG = VIEC.map((v) => v[0]);
+export const tinhTieng = (ten) => VIEC.find((v) => v[0] === ten)[1]();
+
+// Tinh 30 am mat 1,6 giay tren laptop, dien thoai lau gap may lan: giao cho luong rieng (tinh-tieng.js) de khong khung hinh.
+const HAN_THO = 12000; // im lang lau hon chung nay thi coi nhu luong rieng hong
+let tho = null;
+
+/** Mo luong rieng. Trinh duyet khong cho hoac luong hong giua chung thi goi hong() de tinh kieu cu */
+function goiTho(hong) {
+  if (typeof Worker === 'undefined') return false;
+  try {
+    const w = new Worker(new URL('./tinh-tieng.js', import.meta.url), { type: 'module' });
+    let hen = 0;
+    const nghi = () => { clearTimeout(hen); w.terminate(); if (tho === w) tho = null; };
+    const bo = () => { if (tho !== w) return; nghi(); hong(); };
+    const canh = () => { clearTimeout(hen); hen = setTimeout(bo, HAN_THO); };
+    w.onmessage = ({ data }) => {
+      if (data.xong) { nghi(); return; }
+      if (!song.has(data.ten)) song.set(data.ten, { L: data.L, R: data.R });
+      canh();
+    };
+    w.onerror = (e) => { e.preventDefault?.(); bo(); };
+    tho = w;
+    canh();
+    return true;
+  } catch { return false; }
+}
+
+/** Song cua mot am. Luong rieng chua tinh toi thi tra ve null: xin tinh truoc va bo qua lan keu nay, con hon dung hinh de cho */
 function laySong(ten) {
-  if (!song.has(ten)) song.set(ten, VIEC.find((v) => v[0] === ten)[1]());
+  if (!song.has(ten)) {
+    if (tho) { tho.postMessage(ten); return null; }
+    song.set(ten, tinhTieng(ten));
+  }
   return song.get(ten);
 }
 
@@ -1974,6 +2006,7 @@ export function createAudio() {
   }
 
   function toAudioBuffer(c, stereo) {
+    if (!stereo) return null;
     const buf = c.createBuffer(2, stereo.L.length, SYNTH_SR);
     buf.getChannelData(0).set(stereo.L);
     buf.getChannelData(1).set(stereo.R);
@@ -2014,7 +2047,7 @@ export function createAudio() {
       laySong(VIEC[i++][0]);
       setTimeout(buoc, 30);
     };
-    setTimeout(buoc, 700);
+    if (!goiTho(buoc)) setTimeout(buoc, 700);
   }
 
   function removeUnlockListeners() {
@@ -2204,7 +2237,8 @@ export function createAudio() {
   const BAN_CHUONG = { set: 4, lua: 2 }, TO_CHUONG = { set: 0.7, lua: 0.36 };
   let chuongTruoc = -1;
   function playChuong(sung) {
-    const n = BAN_CHUONG[sung]; let i = Math.floor(Math.random() * n); if (i === chuongTruoc) i = (i + 1) % n; chuongTruoc = i;
+    let co = Array.from({ length: BAN_CHUONG[sung] }, (_, k) => k); if (tho) { const xong = co.filter((k) => song.has(sung + k)); if (xong.length) co = xong; }
+    let k = Math.floor(Math.random() * co.length); if (co[k] === chuongTruoc) k = (k + 1) % co.length; const i = chuongTruoc = co[k];
     return playBuffer(ensureCueBuffer(sung + i), gunBusIn, { rate: 0.95 + Math.random() * 0.1, gain: TO_CHUONG[sung] * (0.94 + Math.random() * 0.12) });
   }
 
@@ -2315,6 +2349,7 @@ export function createAudio() {
     if (canh && now - canhLuc < 0.045) return;
     canhLuc = now;
     if (!canh) {
+      if (!ensureCueBuffer('vay-canh') || !ensureCueBuffer('vay-ong')) return;
       const lech = ctx.createStereoPanner?.() ?? null, ra = lech ?? masterGain;
       if (lech) lech.connect(masterGain);
       const nguon = (ten) => { const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = ensureCueBuffer(ten); src.loop = true; g.gain.value = 0; src.connect(g); g.connect(ra); src.start(now, Math.random()); return { src, g: g.gain }; };

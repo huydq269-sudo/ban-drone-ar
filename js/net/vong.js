@@ -6,12 +6,14 @@
  * moVong({ chu, moi, duocMo, onMo, onTin, onDong }) -> { gui(tin, nhanh), dong(), get mo }. duocMo() tra false: da noi thang xong, thoi khong can duong vong
  *   May vao phong hoi 'hoi', chu dap 'co', may vao phong chon tram dap truoc roi 'chot': luc do hai ben moi tinh la noi.
  *   Tin thuong danh so, gui lai toi khi ben kia bao da nhan va giao dung thu tu. Tin nhanh mat thi bo.
+ *   Duong nghen (tram ngung vai giay la chuyen da gap) thi thoi day them tin nhanh: tin cu xep hang chi lam hinh ben kia tre lau hon.
  */
 // Hai ten dau cung la tram HiveMQ, mo ca hai vi co luc mot ben mat 7 giay moi mo xong. Do 25/12/2026: tin toi noi 100%, tre 0,2 giay moi chieu.
 // EMQX bop nhip, mat 3/4 so tin o nhip 20 khung moi giay: chi dung khi HiveMQ khong tra loi.
 const TRAM = ['wss://broker.hivemq.com:8884/mqtt', 'wss://mqtt-dashboard.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
 const CHINH = 2, CHO_CHINH = 6000, MO_LAI = 1500;
 const HOI = 400, GUI_LAI = 900, DAY = 16000, GIU_SONG = 25000;
+const NGHEN = 1000, BAO_NHANH = 150, THAM = 500; // tin nhanh gui qua 1 giay chua thay bao nhan la duong nghen (binh thuong 0,6 giay); bao nhan 150 ms mot lan; dang nghen van gui tham moi nua giay
 
 const chu64 = (b) => btoa(String.fromCharCode(...b)), giai64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const vietChu = new TextEncoder(), docChu = new TextDecoder();
@@ -58,7 +60,7 @@ function noiTram(dia, nghe, { onSan, onTin, onDong }) {
 export function moVong({ chu, moi, duocMo = () => true, onMo, onTin, onDong, noi = noiTram, tram = TRAM }) {
   const kenh = (b) => `bdsr/${moi.c}/${b}`, [toi, kia] = chu ? ['a', 'b'] : ['b', 'a'];
   const khoa = crypto.subtle.importKey('raw', giai64(moi.k), 'AES-GCM', false, ['encrypt', 'decrypt']);
-  let chon = -1, mo = false, xong = false, hangGui = Promise.resolve(), hangNhan = Promise.resolve(), soGui = 0, cho = new Map(), soNhan = 0;
+  let chon = -1, mo = false, xong = false, hangGui = Promise.resolve(), hangNhan = Promise.resolve(), soGui = 0, cho = new Map(), soNhan = 0, soNhanh = 0, coBao = false, lucNhanh = 0, lucBao = 0; const choNhanh = new Map();
   const som = new Map(), san = new Set(), dau = performance.now(), ds = tram.map((d, i) => noiVao(i));
   function noiVao(i) {
     return noi(tram[i], kenh(toi), { onSan: () => san.add(i), onTin: (b) => nhan(i, b), onDong: () => { san.delete(i); if (chon === i) hong(); else if (chon < 0) setTimeout(() => { if (!xong && chon < 0) ds[i] = noiVao(i); }, MO_LAI); } });
@@ -82,7 +84,12 @@ export function moVong({ chu, moi, duocMo = () => true, onMo, onTin, onDong, noi
     if (chon < 0) { if (!chu || tin.m?.x !== 'chot') return; chon = i; }
     if (i !== chon) return;
     if ('a' in tin) { for (const n of cho.keys()) if (n < tin.a) cho.delete(n); return; }
-    if ('f' in tin) { if (mo) onTin(tin.f); return; }
+    if ('f' in tin) {
+      if (!mo) return; const t = performance.now();
+      if ('s' in tin && t - lucBao > BAO_NHANH) { lucBao = t; phat(chon, { b: tin.s }); }
+      onTin(tin.f); return;
+    }
+    if ('b' in tin) { coBao = true; for (const n of choNhanh.keys()) if (n <= tin.b) choNhanh.delete(n); return; }
     if (!('n' in tin)) return;
     if (tin.n >= soNhan) som.set(tin.n, tin.m);
     while (som.has(soNhan)) { const m = som.get(soNhan); som.delete(soNhan++); if (m.x === 'chot') moRa(); else onTin(m); if (xong) return; }
@@ -93,6 +100,12 @@ export function moVong({ chu, moi, duocMo = () => true, onMo, onTin, onDong, noi
     mo = true; ds.forEach((d, i) => { if (i !== chon) d.dong(); }); if (!chu) thuong({ x: 'chot' }); onMo();
   }
   function thuong(m) { const n = soGui++; cho.set(n, { m, luc: performance.now() }); phat(chon, { n, m }); }
+  function guiNhanh(tin) {
+    const t = performance.now(); if (ds[chon].nghen > DAY) return false;
+    if (!coBao) choNhanh.clear(); // ben kia dung ban cu, khong bao nhan: khong gioi han
+    else if (t - (choNhanh.values().next().value ?? t) > NGHEN && t - lucNhanh < THAM) return false;
+    lucNhanh = t; choNhanh.set(soNhanh, t); phat(chon, { f: tin, s: soNhanh++ }); return true;
+  }
   function hong() { if (xong) return; dong(); onDong(); }
   function dong() { xong = true; clearInterval(hoi); clearInterval(lai); const d = ds; setTimeout(() => d.forEach((x) => x.dong()), 200); }
 
@@ -100,7 +113,7 @@ export function moVong({ chu, moi, duocMo = () => true, onMo, onTin, onDong, noi
   const lai = setInterval(() => { const t = performance.now(); for (const [n, c] of cho) if (t - c.luc > GUI_LAI) { c.luc = t; phat(chon, { n, m: c.m }); } }, 300);
   return {
     get mo() { return mo && !xong; },
-    gui(tin, nhanh) { if (!mo || xong) return false; if (!nhanh) { thuong(tin); return true; } if (ds[chon].nghen > DAY) return false; phat(chon, { f: tin }); return true; },
+    gui(tin, nhanh) { if (!mo || xong) return false; if (!nhanh) { thuong(tin); return true; } return guiNhanh(tin); },
     dong,
   };
 }
